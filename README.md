@@ -38,8 +38,8 @@ ever sees ciphertext.
 ## Getting started
 
 ```bash
-npm install
-npm run dev
+yarn install
+yarn dev
 ```
 
 - Web app: http://localhost:5173
@@ -52,8 +52,8 @@ The first time you unlock, Sealedrive creates a vault at `~/.sealedrive/vault.js
 ### Production build
 
 ```bash
-npm run build
-npm start
+yarn build
+yarn start
 ```
 
 The server serves the built web app on http://localhost:4123.
@@ -89,7 +89,7 @@ The server serves the built web app on http://localhost:4123.
 
 ```
 sealedrive/
-├── package.json          # npm workspaces root
+├── package.json          # yarn workspaces root
 ├── server/               # Express + TypeScript API
 │   └── src/
 │       ├── index.ts      # app entry

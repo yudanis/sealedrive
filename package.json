@@ -10,12 +10,13 @@
   "engines": {
     "node": ">=18"
   },
+  "packageManager": "yarn@1.22.18",
   "scripts": {
-    "dev": "concurrently -n server,web -c blue,magenta \"npm:dev:server\" \"npm:dev:web\"",
-    "dev:server": "npm run dev -w @sealedrive/server",
-    "dev:web": "npm run dev -w @sealedrive/web",
-    "build": "npm run build -w @sealedrive/web && npm run build -w @sealedrive/server",
-    "start": "npm run start -w @sealedrive/server"
+    "dev": "concurrently -n server,web -c blue,magenta \"yarn:dev:server\" \"yarn:dev:web\"",
+    "dev:server": "yarn workspace @sealedrive/server dev",
+    "dev:web": "yarn workspace @sealedrive/web dev",
+    "build": "yarn workspace @sealedrive/web build && yarn workspace @sealedrive/server build",
+    "start": "yarn workspace @sealedrive/server start"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"
