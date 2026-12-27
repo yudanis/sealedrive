@@ -18,6 +18,7 @@ export function SecretEditor({
   const [name, setName] = useState(initial?.name ?? "");
   const [value, setValue] = useState(initial?.value ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
+  const [filename, setFilename] = useState(initial?.filename ?? "");
   const [fields, setFields] = useState<SecretField[]>(initial?.fields ?? []);
   const [projectId, setProjectId] = useState(
     initial ? initial.projectId ?? "" : defaultProjectId ?? ""
@@ -53,6 +54,7 @@ export function SecretEditor({
           name,
           value,
           note,
+          filename,
           fields: cleanFields,
           projectId: project,
         });
@@ -61,6 +63,7 @@ export function SecretEditor({
           name,
           value,
           note,
+          filename,
           fields: cleanFields,
           projectId: project,
         });
@@ -115,6 +118,14 @@ export function SecretEditor({
               {value.split("\n").length} line{value.split("\n").length === 1 ? "" : "s"}
             </span>
           </div>
+          <label>
+            Filename <span className="muted small">(optional — used when downloading)</span>
+            <input
+              value={filename}
+              onChange={(e) => setFilename(e.target.value)}
+              placeholder="e.g. FE.env or backend.env"
+            />
+          </label>
           <label>
             Group
             <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>

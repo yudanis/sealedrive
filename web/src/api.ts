@@ -55,6 +55,7 @@ export const api = {
     name: string;
     value?: string;
     note?: string;
+    filename?: string;
     fields?: SecretField[];
     projectId?: string | null;
   }) =>
@@ -68,6 +69,7 @@ export const api = {
       name: string;
       value: string;
       note: string;
+      filename: string;
       fields: SecretField[];
       projectId: string | null;
     }>

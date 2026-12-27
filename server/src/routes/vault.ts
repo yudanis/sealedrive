@@ -78,7 +78,7 @@ router.get("/secrets", (_req, res) => {
 });
 
 router.post("/secrets", (req, res) => {
-  const { name, value, note, fields, projectId } = req.body ?? {};
+  const { name, value, note, filename, fields, projectId } = req.body ?? {};
   if (typeof name !== "string" || name.trim() === "") {
     res.status(400).json({ error: "name is required" });
     return;
@@ -88,6 +88,7 @@ router.post("/secrets", (req, res) => {
       name,
       value: typeof value === "string" ? value : "",
       note: typeof note === "string" ? note : "",
+      filename: typeof filename === "string" ? filename : "",
       fields: parseFields(fields) ?? [],
       projectId: parseProjectId(projectId) ?? null,
     });
@@ -107,12 +108,13 @@ router.get("/secrets/:id", (req, res) => {
 });
 
 router.put("/secrets/:id", (req, res) => {
-  const { name, value, note, fields, projectId } = req.body ?? {};
+  const { name, value, note, filename, fields, projectId } = req.body ?? {};
   try {
     const secret = res.locals.vault.update(req.params.id, {
       name: typeof name === "string" ? name : undefined,
       value: typeof value === "string" ? value : undefined,
       note: typeof note === "string" ? note : undefined,
+      filename: typeof filename === "string" ? filename : undefined,
       fields: parseFields(fields),
       projectId: parseProjectId(projectId),
     });

@@ -49,6 +49,7 @@ interface SecretData {
   name: string;
   value: string;
   note: string;
+  filename: string;
   fields: SecretField[];
 }
 
@@ -68,6 +69,7 @@ export interface Project {
 export interface SecretSummary {
   id: string;
   name: string;
+  filename: string;
   projectId: string | null;
   fields: SecretField[];
   createdAt: string;
@@ -233,6 +235,7 @@ export class Vault {
       return {
         id: entry.id,
         name: data.name,
+        filename: data.filename,
         projectId: entry.projectId,
         fields: data.fields,
         createdAt: entry.createdAt,
@@ -250,6 +253,7 @@ export class Vault {
       name: data.name,
       value: data.value,
       note: data.note,
+      filename: data.filename,
       fields: data.fields,
       projectId: entry.projectId,
       createdAt: entry.createdAt,
@@ -261,6 +265,7 @@ export class Vault {
     name: string;
     value: string;
     note: string;
+    filename: string;
     fields: SecretField[];
     projectId: string | null;
   }): Secret {
@@ -269,6 +274,7 @@ export class Vault {
       name: input.name,
       value: input.value,
       note: input.note,
+      filename: input.filename,
       fields: normalizeFields(input.fields),
     };
     const now = new Date().toISOString();
@@ -286,6 +292,7 @@ export class Vault {
       name: data.name,
       value: data.value,
       note: data.note,
+      filename: data.filename,
       fields: data.fields,
       projectId: entry.projectId,
       createdAt: now,
@@ -299,6 +306,7 @@ export class Vault {
       name?: string;
       value?: string;
       note?: string;
+      filename?: string;
       fields?: SecretField[];
       projectId?: string | null;
     }
@@ -310,6 +318,7 @@ export class Vault {
       name: patch.name ?? current.name,
       value: patch.value ?? current.value,
       note: patch.note ?? current.note,
+      filename: patch.filename ?? current.filename,
       fields:
         patch.fields !== undefined
           ? normalizeFields(patch.fields)
@@ -327,6 +336,7 @@ export class Vault {
       name: next.name,
       value: next.value,
       note: next.note,
+      filename: next.filename,
       fields: next.fields,
       projectId: nextProjectId,
       createdAt: entry.createdAt,
@@ -354,6 +364,7 @@ export class Vault {
       name: typeof raw.name === "string" ? raw.name : "",
       value: typeof raw.value === "string" ? raw.value : "",
       note: typeof raw.note === "string" ? raw.note : "",
+      filename: typeof raw.filename === "string" ? raw.filename : "",
       fields: normalizeFields(raw.fields),
     };
   }

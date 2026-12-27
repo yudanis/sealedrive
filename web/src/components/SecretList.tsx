@@ -79,6 +79,21 @@ export function SecretList() {
     await navigator.clipboard.writeText(value);
   }
 
+  function downloadEntry(secret: Secret, name: string) {
+    const filename =
+      secret.filename ||
+      `${name.replace(/[\\/:*?"<>|]/g, "_").trim() || "entry"}.txt`;
+    const blob = new Blob([secret.value], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   async function removeSecret(id: string) {
     if (!confirm("Delete this entry permanently?")) return;
     await api.deleteSecret(id);
@@ -177,6 +192,9 @@ export function SecretList() {
               <div className="row-top">
                 <div className="secret-info">
                   <span className="name">{s.name}</span>
+                  {s.filename && (
+                    <span className="file-badge">📄 {s.filename}</span>
+                  )}
                   {s.fields.length > 0 && (
                     <span className="muted small fields-preview">
                       {s.fields.map((f) => `${f.key}: ${f.value}`).join(" · ")}
@@ -208,6 +226,9 @@ export function SecretList() {
                 <div className="reveal-block">
                   <pre className="value-block">{r.value}</pre>
                   <div className="reveal-actions">
+                    <button className="ghost" onClick={() => downloadEntry(r, s.name)}>
+                      Download
+                    </button>
                     <button className="ghost" onClick={() => copyValue(r.value)}>
                       Copy
                     </button>

@@ -14,6 +14,7 @@ export interface SecretField {
 export interface SecretSummary {
   id: string;
   name: string;
+  filename: string;
   projectId: string | null;
   fields: SecretField[];
   createdAt: string;
