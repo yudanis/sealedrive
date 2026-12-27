@@ -1,0 +1,23 @@
+export interface SecretSummary {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Secret extends SecretSummary {
+  value: string;
+  note: string;
+}
+
+export interface Status {
+  locked: boolean;
+  initialized: boolean;
+  driveConnected: boolean;
+}
+
+export interface SyncStatus {
+  configured: boolean;
+  connected: boolean;
+  email: string | null;
+}

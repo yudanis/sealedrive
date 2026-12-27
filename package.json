@@ -1,0 +1,23 @@
+{
+  "name": "sealedrive",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Store secrets locally, encrypted, and sync them to Google Drive.",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,magenta \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm run dev -w @sealedrive/server",
+    "dev:web": "npm run dev -w @sealedrive/web",
+    "build": "npm run build -w @sealedrive/web && npm run build -w @sealedrive/server",
+    "start": "npm run start -w @sealedrive/server"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
