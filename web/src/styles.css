@@ -580,3 +580,42 @@ main {
 .line-hint {
   text-align: right;
 }
+
+.files-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.file-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.file-item-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.file-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-reveal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.file-reveal-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}

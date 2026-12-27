@@ -45,11 +45,15 @@ interface VaultFile {
   secrets: SecretEntry[];
 }
 
+export interface SecretFile {
+  filename: string;
+  content: string;
+}
+
 interface SecretData {
   name: string;
-  value: string;
   note: string;
-  filename: string;
+  files: SecretFile[];
   fields: SecretField[];
 }
 
@@ -69,16 +73,22 @@ export interface Project {
 export interface SecretSummary {
   id: string;
   name: string;
-  filename: string;
   projectId: string | null;
+  filenames: string[];
   fields: SecretField[];
   createdAt: string;
   updatedAt: string;
 }
 
-export interface Secret extends SecretSummary {
-  value: string;
+export interface Secret {
+  id: string;
+  name: string;
+  projectId: string | null;
+  files: SecretFile[];
+  fields: SecretField[];
   note: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 // Tolerantly upgrade vault files from older versions that lack `projects`,
@@ -105,6 +115,16 @@ function normalizeFields(fields: unknown): SecretField[] {
     .filter((f) => f.key !== "");
 }
 
+function normalizeFiles(files: unknown): SecretFile[] {
+  if (!Array.isArray(files)) return [];
+  return files
+    .filter((f): f is Record<string, unknown> => !!f && typeof f === "object")
+    .map((f) => ({
+      filename: typeof f.filename === "string" ? f.filename : "",
+      content: typeof f.content === "string" ? f.content : "",
+    }));
+}
+
 export class Vault {
   private key: Buffer;
   private file: VaultFile;
@@ -126,7 +146,7 @@ export class Vault {
       const salt = newSalt();
       const key = await deriveKey(passphrase, salt, KDF);
       const file: VaultFile = {
-        version: 4,
+        version: 5,
         kdf: { ...KDF, salt: salt.toString("base64") },
         verify: encrypt(key, VERIFY_TEXT),
         projects: [],
@@ -214,12 +234,10 @@ export class Vault {
     const idx = this.file.projects.findIndex((p) => p.id === id);
     if (idx === -1) return false;
     const project = this.file.projects[idx];
-    // Promote child projects up one level (no data loss).
     for (const child of this.file.projects) {
       if (child.parentId === id) child.parentId = project.parentId;
     }
     this.file.projects.splice(idx, 1);
-    // Unassign secrets that belonged directly to this project.
     for (const entry of this.file.secrets) {
       if (entry.projectId === id) entry.projectId = null;
     }
@@ -235,8 +253,8 @@ export class Vault {
       return {
         id: entry.id,
         name: data.name,
-        filename: data.filename,
         projectId: entry.projectId,
+        filenames: data.files.map((f) => f.filename),
         fields: data.fields,
         createdAt: entry.createdAt,
         updatedAt: entry.updatedAt,
@@ -251,10 +269,9 @@ export class Vault {
     return {
       id: entry.id,
       name: data.name,
-      value: data.value,
-      note: data.note,
-      filename: data.filename,
+      files: data.files,
       fields: data.fields,
+      note: data.note,
       projectId: entry.projectId,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
@@ -263,18 +280,16 @@ export class Vault {
 
   add(input: {
     name: string;
-    value: string;
     note: string;
-    filename: string;
+    files: SecretFile[];
     fields: SecretField[];
     projectId: string | null;
   }): Secret {
     this.assertProject(input.projectId);
     const data: SecretData = {
       name: input.name,
-      value: input.value,
       note: input.note,
-      filename: input.filename,
+      files: normalizeFiles(input.files),
       fields: normalizeFields(input.fields),
     };
     const now = new Date().toISOString();
@@ -290,10 +305,9 @@ export class Vault {
     return {
       id: entry.id,
       name: data.name,
-      value: data.value,
-      note: data.note,
-      filename: data.filename,
+      files: data.files,
       fields: data.fields,
+      note: data.note,
       projectId: entry.projectId,
       createdAt: now,
       updatedAt: now,
@@ -304,9 +318,8 @@ export class Vault {
     id: string,
     patch: {
       name?: string;
-      value?: string;
       note?: string;
-      filename?: string;
+      files?: SecretFile[];
       fields?: SecretField[];
       projectId?: string | null;
     }
@@ -316,9 +329,9 @@ export class Vault {
     const current = this.readData(entry);
     const next: SecretData = {
       name: patch.name ?? current.name,
-      value: patch.value ?? current.value,
       note: patch.note ?? current.note,
-      filename: patch.filename ?? current.filename,
+      files:
+        patch.files !== undefined ? normalizeFiles(patch.files) : current.files,
       fields:
         patch.fields !== undefined
           ? normalizeFields(patch.fields)
@@ -334,10 +347,9 @@ export class Vault {
     return {
       id,
       name: next.name,
-      value: next.value,
-      note: next.note,
-      filename: next.filename,
+      files: next.files,
       fields: next.fields,
+      note: next.note,
       projectId: nextProjectId,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
@@ -359,14 +371,28 @@ export class Vault {
   // ---- Internals ----
 
   private readData(entry: SecretEntry): SecretData {
-    const raw = JSON.parse(decrypt(this.key, entry.blob)) as Partial<SecretData>;
-    return {
-      name: typeof raw.name === "string" ? raw.name : "",
-      value: typeof raw.value === "string" ? raw.value : "",
-      note: typeof raw.note === "string" ? raw.note : "",
-      filename: typeof raw.filename === "string" ? raw.filename : "",
-      fields: normalizeFields(raw.fields),
-    };
+    const raw = JSON.parse(decrypt(this.key, entry.blob)) as Record<
+      string,
+      unknown
+    >;
+    const name = typeof raw.name === "string" ? raw.name : "";
+    const note = typeof raw.note === "string" ? raw.note : "";
+    const fields = normalizeFields(raw.fields);
+
+    let files: SecretFile[];
+    if (Array.isArray(raw.files)) {
+      files = normalizeFiles(raw.files);
+    } else {
+      // Legacy shape: single { value, filename }.
+      const value = typeof raw.value === "string" ? raw.value : "";
+      const filename = typeof raw.filename === "string" ? raw.filename : "";
+      files =
+        value === ""
+          ? []
+          : [{ filename: filename || "value.txt", content: value }];
+    }
+
+    return { name, note, files, fields };
   }
 
   private assertProject(projectId: string | null): void {
@@ -393,7 +419,6 @@ export class Vault {
     if (!parent) {
       throw new Error("Unknown parent project");
     }
-    // Cycle check: the new parent must not be a descendant of this project.
     let cursor: string | null = parent.id;
     while (cursor !== null) {
       if (cursor === projectId) {

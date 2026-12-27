@@ -2,6 +2,7 @@ import type {
   Project,
   Secret,
   SecretField,
+  SecretFile,
   SecretSummary,
   Status,
   SyncStatus,
@@ -53,9 +54,8 @@ export const api = {
   getSecret: (id: string) => request<{ secret: Secret }>(`/api/secrets/${id}`),
   createSecret: (input: {
     name: string;
-    value?: string;
     note?: string;
-    filename?: string;
+    files?: SecretFile[];
     fields?: SecretField[];
     projectId?: string | null;
   }) =>
@@ -67,9 +67,8 @@ export const api = {
     id: string,
     input: Partial<{
       name: string;
-      value: string;
       note: string;
-      filename: string;
+      files: SecretFile[];
       fields: SecretField[];
       projectId: string | null;
     }>

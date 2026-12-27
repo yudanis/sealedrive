@@ -1,5 +1,5 @@
 import { Router } from "express";
-import type { SecretField } from "../store.js";
+import type { SecretField, SecretFile } from "../store.js";
 
 const router = Router();
 
@@ -19,6 +19,17 @@ function parseFields(value: unknown): SecretField[] | undefined {
       value: typeof f.value === "string" ? f.value : "",
     }))
     .filter((f) => f.key !== "");
+}
+
+function parseFiles(value: unknown): SecretFile[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((f): f is Record<string, unknown> => !!f && typeof f === "object")
+    .map((f) => ({
+      filename: typeof f.filename === "string" ? f.filename : "",
+      content: typeof f.content === "string" ? f.content : "",
+    }));
 }
 
 // ---- Projects ----
@@ -78,7 +89,7 @@ router.get("/secrets", (_req, res) => {
 });
 
 router.post("/secrets", (req, res) => {
-  const { name, value, note, filename, fields, projectId } = req.body ?? {};
+  const { name, note, files, fields, projectId } = req.body ?? {};
   if (typeof name !== "string" || name.trim() === "") {
     res.status(400).json({ error: "name is required" });
     return;
@@ -86,9 +97,8 @@ router.post("/secrets", (req, res) => {
   try {
     const secret = res.locals.vault.add({
       name,
-      value: typeof value === "string" ? value : "",
       note: typeof note === "string" ? note : "",
-      filename: typeof filename === "string" ? filename : "",
+      files: parseFiles(files) ?? [],
       fields: parseFields(fields) ?? [],
       projectId: parseProjectId(projectId) ?? null,
     });
@@ -108,13 +118,12 @@ router.get("/secrets/:id", (req, res) => {
 });
 
 router.put("/secrets/:id", (req, res) => {
-  const { name, value, note, filename, fields, projectId } = req.body ?? {};
+  const { name, note, files, fields, projectId } = req.body ?? {};
   try {
     const secret = res.locals.vault.update(req.params.id, {
       name: typeof name === "string" ? name : undefined,
-      value: typeof value === "string" ? value : undefined,
       note: typeof note === "string" ? note : undefined,
-      filename: typeof filename === "string" ? filename : undefined,
+      files: parseFiles(files),
       fields: parseFields(fields),
       projectId: parseProjectId(projectId),
     });

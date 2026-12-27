@@ -15,10 +15,9 @@ passphrase never leaves your device, and Drive only ever sees ciphertext.
 
 - 🔒 **Encrypted at rest** — scrypt key derivation + AES-256-GCM per-secret
 - 🔑 **Master passphrase** — one passphrase unlocks everything
-- 🗂️ **Structured entries** — a name, an optional secret value (a single value or
-  a whole multi-line block like a `.env` file), an optional filename for
-  downloading, custom fields (domain, IP, port, username, …), and a note —
-  with reveal/copy/download
+- 🗂️ **Structured entries** — a name, one or more named files (`.env`, certs,
+  keys, passwords, …), custom fields (domain, IP, port, username, …), and a
+  note — with reveal/copy/download per file
 - 📁 **Nested groups** — organize entries into a hierarchy (e.g. `envilab → Staging`
   and `envilab → Production`), with create/rename/delete and an "Unassigned" bucket
 - ☁️ **Google Drive sync** — push/pull the encrypted vault as a single file
@@ -84,10 +83,10 @@ The server serves the built web app on http://localhost:4123.
 
 - **Unlock** → passphrase → scrypt (N=32768, r=8, p=1) → 32-byte key, verified
   against a known-value blob in the vault file.
-- **Store** → each entry's `{ name, value, note, filename, fields[] }` is
-  encrypted with AES-256-GCM (random IV per entry) and written to `vault.json`
-  atomically (mode `0600`). Entries reference a group by id; groups form a
-  hierarchy via `parentId`, and group names are grouping labels only.
+- **Store** → each entry's `{ name, note, files[], fields[] }` is encrypted with
+  AES-256-GCM (random IV per entry) and written to `vault.json` atomically
+  (mode `0600`). Entries reference a group by id; groups form a hierarchy via
+  `parentId`, and group names are grouping labels only.
 - **Sync** → the entire encrypted vault file is uploaded to Drive using
   `appProperties` to identify it. Pull downloads it back and overwrites the
   local vault after verifying the passphrase.

@@ -79,11 +79,8 @@ export function SecretList() {
     await navigator.clipboard.writeText(value);
   }
 
-  function downloadEntry(secret: Secret, name: string) {
-    const filename =
-      secret.filename ||
-      `${name.replace(/[\\/:*?"<>|]/g, "_").trim() || "entry"}.txt`;
-    const blob = new Blob([secret.value], { type: "text/plain;charset=utf-8" });
+  function downloadFile(filename: string, content: string) {
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -92,6 +89,11 @@ export function SecretList() {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+  }
+
+  function fallbackFilename(name: string, index: number, count: number) {
+    const base = name.replace(/[\\/:*?"<>|]/g, "_").trim() || "entry";
+    return count > 1 ? `${base}-${index + 1}.txt` : `${base}.txt`;
   }
 
   async function removeSecret(id: string) {
@@ -192,9 +194,11 @@ export function SecretList() {
               <div className="row-top">
                 <div className="secret-info">
                   <span className="name">{s.name}</span>
-                  {s.filename && (
-                    <span className="file-badge">📄 {s.filename}</span>
-                  )}
+                  {s.filenames.filter(Boolean).map((fn) => (
+                    <span key={fn} className="file-badge">
+                      📄 {fn}
+                    </span>
+                  ))}
                   {s.fields.length > 0 && (
                     <span className="muted small fields-preview">
                       {s.fields.map((f) => `${f.key}: ${f.value}`).join(" · ")}
@@ -224,15 +228,35 @@ export function SecretList() {
               </div>
               {r && (
                 <div className="reveal-block">
-                  <pre className="value-block">{r.value}</pre>
-                  <div className="reveal-actions">
-                    <button className="ghost" onClick={() => downloadEntry(r, s.name)}>
-                      Download
-                    </button>
-                    <button className="ghost" onClick={() => copyValue(r.value)}>
-                      Copy
-                    </button>
-                  </div>
+                  {r.files.length === 0 ? (
+                    <p className="muted small">No files in this entry.</p>
+                  ) : (
+                    r.files.map((f, i) => (
+                      <div className="file-reveal" key={i}>
+                        {f.filename && (
+                          <div className="file-reveal-name">📄 {f.filename}</div>
+                        )}
+                        <pre className="value-block">{f.content}</pre>
+                        <div className="reveal-actions">
+                          <button
+                            className="ghost"
+                            onClick={() =>
+                              downloadFile(
+                                f.filename ||
+                                  fallbackFilename(s.name, i, r.files.length),
+                                f.content
+                              )
+                            }
+                          >
+                            Download
+                          </button>
+                          <button className="ghost" onClick={() => copyValue(f.content)}>
+                            Copy
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               )}
             </li>

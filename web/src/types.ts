@@ -11,19 +11,30 @@ export interface SecretField {
   value: string;
 }
 
+export interface SecretFile {
+  filename: string;
+  content: string;
+}
+
 export interface SecretSummary {
   id: string;
   name: string;
-  filename: string;
   projectId: string | null;
+  filenames: string[];
   fields: SecretField[];
   createdAt: string;
   updatedAt: string;
 }
 
-export interface Secret extends SecretSummary {
-  value: string;
+export interface Secret {
+  id: string;
+  name: string;
+  projectId: string | null;
+  files: SecretFile[];
+  fields: SecretField[];
   note: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Status {

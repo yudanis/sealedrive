@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import type { Secret, SecretField } from "../types";
+import type { Secret, SecretField, SecretFile } from "../types";
 
 export function SecretEditor({
   initial,
@@ -16,9 +16,8 @@ export function SecretEditor({
   onSaved: () => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
-  const [value, setValue] = useState(initial?.value ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
-  const [filename, setFilename] = useState(initial?.filename ?? "");
+  const [files, setFiles] = useState<SecretFile[]>(initial?.files ?? []);
   const [fields, setFields] = useState<SecretField[]>(initial?.fields ?? []);
   const [projectId, setProjectId] = useState(
     initial ? initial.projectId ?? "" : defaultProjectId ?? ""
@@ -27,6 +26,20 @@ export function SecretEditor({
   const [busy, setBusy] = useState(false);
 
   const isEdit = !!initial;
+
+  function updateFile(index: number, patch: Partial<SecretFile>) {
+    setFiles((prev) =>
+      prev.map((f, i) => (i === index ? { ...f, ...patch } : f))
+    );
+  }
+
+  function addFile() {
+    setFiles((prev) => [...prev, { filename: "", content: "" }]);
+  }
+
+  function removeFile(index: number) {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  }
 
   function updateField(index: number, key: string, value: string) {
     setFields((prev) =>
@@ -47,23 +60,24 @@ export function SecretEditor({
     setBusy(true);
     setError(null);
     const project = projectId || null;
+    const cleanFiles = files.filter(
+      (f) => f.filename.trim() !== "" || f.content !== ""
+    );
     const cleanFields = fields.filter((f) => f.key.trim() !== "");
     try {
       if (isEdit) {
         await api.updateSecret(initial.id, {
           name,
-          value,
           note,
-          filename,
+          files: cleanFiles,
           fields: cleanFields,
           projectId: project,
         });
       } else {
         await api.createSecret({
           name,
-          value,
           note,
-          filename,
+          files: cleanFiles,
           fields: cleanFields,
           projectId: project,
         });
@@ -91,41 +105,50 @@ export function SecretEditor({
               required
             />
           </label>
-          <div className="field-block">
+
+          <div className="files-editor">
             <div className="field-label-row">
-              <span>
-                Secret / value{" "}
-                <span className="muted small">
-                  (optional — multi-line, e.g. a whole .env file)
-                </span>
+              <span>Files</span>
+              <span className="muted small">
+                env files, certs, keys, passwords, …
               </span>
-              <button
-                type="button"
-                className="ghost mini"
-                onClick={() => navigator.clipboard.writeText(value)}
-              >
-                Copy
-              </button>
             </div>
-            <textarea
-              className="value-input"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder={"Paste a single secret or a whole env file…\nAPI_KEY=…\nDB_PASSWORD=…\nDATABASE_URL=…"}
-              rows={8}
-            />
-            <span className="muted small line-hint">
-              {value.split("\n").length} line{value.split("\n").length === 1 ? "" : "s"}
-            </span>
+            {files.map((f, i) => (
+              <div className="file-item" key={i}>
+                <div className="file-item-head">
+                  <input
+                    className="file-name"
+                    placeholder="Filename (e.g. FE.env)"
+                    value={f.filename}
+                    onChange={(e) => updateFile(i, { filename: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    className="ghost remove-field"
+                    title="Remove file"
+                    onClick={() => removeFile(i)}
+                  >
+                    ✕
+                  </button>
+                </div>
+                <textarea
+                  className="value-input"
+                  placeholder="File content"
+                  rows={5}
+                  value={f.content}
+                  onChange={(e) => updateFile(i, { content: e.target.value })}
+                />
+                <span className="muted small line-hint">
+                  {f.content.split("\n").length} line
+                  {f.content.split("\n").length === 1 ? "" : "s"}
+                </span>
+              </div>
+            ))}
+            <button type="button" className="ghost add-field" onClick={addFile}>
+              + Add file
+            </button>
           </div>
-          <label>
-            Filename <span className="muted small">(optional — used when downloading)</span>
-            <input
-              value={filename}
-              onChange={(e) => setFilename(e.target.value)}
-              placeholder="e.g. FE.env or backend.env"
-            />
-          </label>
+
           <label>
             Group
             <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
@@ -137,6 +160,7 @@ export function SecretEditor({
               ))}
             </select>
           </label>
+
           <div className="fields-editor">
             <span className="field-label">
               Additional info <span className="muted small">(domain, IP, port, …)</span>
@@ -167,6 +191,7 @@ export function SecretEditor({
               + Add field
             </button>
           </div>
+
           <label>
             Note <span className="muted small">(optional)</span>
             <input
@@ -175,6 +200,7 @@ export function SecretEditor({
               placeholder="Anything you want to remember"
             />
           </label>
+
           {error && <p className="error">{error}</p>}
           <div className="modal-actions">
             <button type="button" className="ghost" onClick={onClose}>
