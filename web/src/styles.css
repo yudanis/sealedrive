@@ -253,13 +253,19 @@ main {
 
 .secret-list li {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px 14px;
   background: var(--panel-2);
   border: 1px solid var(--border);
   border-radius: 10px;
+}
+
+.row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
@@ -280,15 +286,30 @@ main {
   flex-wrap: wrap;
 }
 
-.secret-actions .value {
+.reveal-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.value-block {
+  margin: 0;
   background: var(--bg);
-  padding: 6px 10px;
-  border-radius: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.reveal-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .modal-backdrop {
@@ -515,4 +536,34 @@ main {
 
 .add-field {
   align-self: flex-start;
+}
+
+.field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mini {
+  font-size: 12px;
+  padding: 4px 10px;
+}
+
+.value-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.5;
+  resize: vertical;
+  min-height: 130px;
+}
+
+.line-hint {
+  text-align: right;
 }

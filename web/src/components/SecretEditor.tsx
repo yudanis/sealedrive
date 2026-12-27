@@ -88,15 +88,33 @@ export function SecretEditor({
               required
             />
           </label>
-          <label>
-            Secret value <span className="muted small">(optional)</span>
+          <div className="field-block">
+            <div className="field-label-row">
+              <span>
+                Secret / value{" "}
+                <span className="muted small">
+                  (optional — multi-line, e.g. a whole .env file)
+                </span>
+              </span>
+              <button
+                type="button"
+                className="ghost mini"
+                onClick={() => navigator.clipboard.writeText(value)}
+              >
+                Copy
+              </button>
+            </div>
             <textarea
+              className="value-input"
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              placeholder="Password, token, API key — or leave blank for info-only entries"
-              rows={3}
+              placeholder={"Paste a single secret or a whole env file…\nAPI_KEY=…\nDB_PASSWORD=…\nDATABASE_URL=…"}
+              rows={8}
             />
-          </label>
+            <span className="muted small line-hint">
+              {value.split("\n").length} line{value.split("\n").length === 1 ? "" : "s"}
+            </span>
+          </div>
           <label>
             Project
             <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>

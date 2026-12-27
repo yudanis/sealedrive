@@ -145,40 +145,46 @@ export function SecretList() {
           const r = revealed[s.id];
           return (
             <li key={s.id}>
-              <div className="secret-info">
-                <span className="name">{s.name}</span>
-                {s.fields.length > 0 && (
-                  <span className="muted small fields-preview">
-                    {s.fields.map((f) => `${f.key}: ${f.value}`).join(" · ")}
+              <div className="row-top">
+                <div className="secret-info">
+                  <span className="name">{s.name}</span>
+                  {s.fields.length > 0 && (
+                    <span className="muted small fields-preview">
+                      {s.fields.map((f) => `${f.key}: ${f.value}`).join(" · ")}
+                    </span>
+                  )}
+                  <span className="muted small">
+                    updated {new Date(s.updatedAt).toLocaleString()}
                   </span>
-                )}
-                <span className="muted small">
-                  updated {new Date(s.updatedAt).toLocaleString()}
-                </span>
-              </div>
-              <div className="secret-actions">
-                {r ? (
-                  <>
-                    <code className="value">{r.value}</code>
-                    <button className="ghost" onClick={() => copyValue(r.value)}>
-                      Copy
-                    </button>
+                </div>
+                <div className="secret-actions">
+                  {r ? (
                     <button className="ghost" onClick={() => toggleReveal(s.id)}>
                       Hide
                     </button>
-                  </>
-                ) : (
-                  <button className="ghost" onClick={() => toggleReveal(s.id)}>
-                    Reveal
+                  ) : (
+                    <button className="ghost" onClick={() => toggleReveal(s.id)}>
+                      Reveal
+                    </button>
+                  )}
+                  <button className="ghost" onClick={() => openEdit(s.id)}>
+                    Edit
                   </button>
-                )}
-                <button className="ghost" onClick={() => openEdit(s.id)}>
-                  Edit
-                </button>
-                <button className="ghost danger" onClick={() => removeSecret(s.id)}>
-                  Delete
-                </button>
+                  <button className="ghost danger" onClick={() => removeSecret(s.id)}>
+                    Delete
+                  </button>
+                </div>
               </div>
+              {r && (
+                <div className="reveal-block">
+                  <pre className="value-block">{r.value}</pre>
+                  <div className="reveal-actions">
+                    <button className="ghost" onClick={() => copyValue(r.value)}>
+                      Copy
+                    </button>
+                  </div>
+                </div>
+              )}
             </li>
           );
         })}

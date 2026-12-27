@@ -15,7 +15,8 @@ passphrase never leaves your device, and Drive only ever sees ciphertext.
 
 - 🔒 **Encrypted at rest** — scrypt key derivation + AES-256-GCM per-secret
 - 🔑 **Master passphrase** — one passphrase unlocks everything
-- 🗂️ **Structured entries** — a name, an optional secret value, custom fields
+- 🗂️ **Structured entries** — a name, an optional secret value (a single value or
+  a whole multi-line block like a `.env` file), custom fields
   (domain, IP, port, username, …), and a note — with reveal/copy
 - 📁 **Projects** — group secrets into projects (create/rename/delete, with an "Unassigned" bucket)
 - ☁️ **Google Drive sync** — push/pull the encrypted vault as a single file
