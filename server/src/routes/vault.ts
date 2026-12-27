@@ -1,4 +1,5 @@
 import { Router } from "express";
+import type { SecretField } from "../store.js";
 
 const router = Router();
 
@@ -6,6 +7,18 @@ function parseProjectId(value: unknown): string | null | undefined {
   if (typeof value === "string") return value;
   if (value === null) return null;
   return undefined;
+}
+
+function parseFields(value: unknown): SecretField[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((f): f is Record<string, unknown> => !!f && typeof f === "object")
+    .map((f) => ({
+      key: typeof f.key === "string" ? f.key : "",
+      value: typeof f.value === "string" ? f.value : "",
+    }))
+    .filter((f) => f.key !== "");
 }
 
 // ---- Projects ----
@@ -61,18 +74,19 @@ router.get("/secrets", (_req, res) => {
 });
 
 router.post("/secrets", (req, res) => {
-  const { name, value, note, projectId } = req.body ?? {};
-  if (typeof name !== "string" || typeof value !== "string" || !name || !value) {
-    res.status(400).json({ error: "name and value are required" });
+  const { name, value, note, fields, projectId } = req.body ?? {};
+  if (typeof name !== "string" || name.trim() === "") {
+    res.status(400).json({ error: "name is required" });
     return;
   }
   try {
-    const secret = res.locals.vault.add(
+    const secret = res.locals.vault.add({
       name,
-      value,
-      typeof note === "string" ? note : "",
-      parseProjectId(projectId) ?? null
-    );
+      value: typeof value === "string" ? value : "",
+      note: typeof note === "string" ? note : "",
+      fields: parseFields(fields) ?? [],
+      projectId: parseProjectId(projectId) ?? null,
+    });
     res.status(201).json({ secret });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
@@ -89,12 +103,13 @@ router.get("/secrets/:id", (req, res) => {
 });
 
 router.put("/secrets/:id", (req, res) => {
-  const { name, value, note, projectId } = req.body ?? {};
+  const { name, value, note, fields, projectId } = req.body ?? {};
   try {
     const secret = res.locals.vault.update(req.params.id, {
       name: typeof name === "string" ? name : undefined,
       value: typeof value === "string" ? value : undefined,
       note: typeof note === "string" ? note : undefined,
+      fields: parseFields(fields),
       projectId: parseProjectId(projectId),
     });
     if (!secret) {

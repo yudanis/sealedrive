@@ -48,6 +48,12 @@ interface SecretData {
   name: string;
   value: string;
   note: string;
+  fields: SecretField[];
+}
+
+export interface SecretField {
+  key: string;
+  value: string;
 }
 
 export interface Project {
@@ -61,6 +67,7 @@ export interface SecretSummary {
   id: string;
   name: string;
   projectId: string | null;
+  fields: SecretField[];
   createdAt: string;
   updatedAt: string;
 }
@@ -78,6 +85,17 @@ function normalize(file: VaultFile): VaultFile {
     if (typeof entry.projectId !== "string") entry.projectId = null;
   }
   return file;
+}
+
+function normalizeFields(fields: unknown): SecretField[] {
+  if (!Array.isArray(fields)) return [];
+  return fields
+    .filter((f): f is Record<string, unknown> => !!f && typeof f === "object")
+    .map((f) => ({
+      key: typeof f.key === "string" ? f.key : "",
+      value: typeof f.value === "string" ? f.value : "",
+    }))
+    .filter((f) => f.key !== "");
 }
 
 export class Vault {
@@ -101,7 +119,7 @@ export class Vault {
       const salt = newSalt();
       const key = await deriveKey(passphrase, salt, KDF);
       const file: VaultFile = {
-        version: 2,
+        version: 3,
         kdf: { ...KDF, salt: salt.toString("base64") },
         verify: encrypt(key, VERIFY_TEXT),
         projects: [],
@@ -189,11 +207,12 @@ export class Vault {
 
   list(): SecretSummary[] {
     return this.file.secrets.map((entry) => {
-      const data = JSON.parse(decrypt(this.key, entry.blob)) as SecretData;
+      const data = this.readData(entry);
       return {
         id: entry.id,
         name: data.name,
         projectId: entry.projectId,
+        fields: data.fields,
         createdAt: entry.createdAt,
         updatedAt: entry.updatedAt,
       };
@@ -203,41 +222,50 @@ export class Vault {
   get(id: string): Secret | undefined {
     const entry = this.file.secrets.find((s) => s.id === id);
     if (!entry) return undefined;
-    const data = JSON.parse(decrypt(this.key, entry.blob)) as SecretData;
+    const data = this.readData(entry);
     return {
       id: entry.id,
       name: data.name,
       value: data.value,
       note: data.note,
+      fields: data.fields,
       projectId: entry.projectId,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
     };
   }
 
-  add(
-    name: string,
-    value: string,
-    note = "",
-    projectId: string | null = null
-  ): Secret {
-    this.assertProject(projectId);
+  add(input: {
+    name: string;
+    value: string;
+    note: string;
+    fields: SecretField[];
+    projectId: string | null;
+  }): Secret {
+    this.assertProject(input.projectId);
+    const data: SecretData = {
+      name: input.name,
+      value: input.value,
+      note: input.note,
+      fields: normalizeFields(input.fields),
+    };
     const now = new Date().toISOString();
     const entry: SecretEntry = {
       id: randomUUID(),
       createdAt: now,
       updatedAt: now,
-      projectId,
-      blob: encrypt(this.key, JSON.stringify({ name, value, note })),
+      projectId: input.projectId,
+      blob: encrypt(this.key, JSON.stringify(data)),
     };
     this.file.secrets.push(entry);
     this.persist();
     return {
       id: entry.id,
-      name,
-      value,
-      note,
-      projectId,
+      name: data.name,
+      value: data.value,
+      note: data.note,
+      fields: data.fields,
+      projectId: entry.projectId,
       createdAt: now,
       updatedAt: now,
     };
@@ -249,16 +277,21 @@ export class Vault {
       name?: string;
       value?: string;
       note?: string;
+      fields?: SecretField[];
       projectId?: string | null;
     }
   ): Secret | undefined {
     const entry = this.file.secrets.find((s) => s.id === id);
     if (!entry) return undefined;
-    const current = JSON.parse(decrypt(this.key, entry.blob)) as SecretData;
+    const current = this.readData(entry);
     const next: SecretData = {
       name: patch.name ?? current.name,
       value: patch.value ?? current.value,
       note: patch.note ?? current.note,
+      fields:
+        patch.fields !== undefined
+          ? normalizeFields(patch.fields)
+          : current.fields,
     };
     const nextProjectId =
       patch.projectId !== undefined ? patch.projectId : entry.projectId;
@@ -272,6 +305,7 @@ export class Vault {
       name: next.name,
       value: next.value,
       note: next.note,
+      fields: next.fields,
       projectId: nextProjectId,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
@@ -291,6 +325,16 @@ export class Vault {
   }
 
   // ---- Internals ----
+
+  private readData(entry: SecretEntry): SecretData {
+    const raw = JSON.parse(decrypt(this.key, entry.blob)) as Partial<SecretData>;
+    return {
+      name: typeof raw.name === "string" ? raw.name : "",
+      value: typeof raw.value === "string" ? raw.value : "",
+      note: typeof raw.note === "string" ? raw.note : "",
+      fields: normalizeFields(raw.fields),
+    };
+  }
 
   private assertProject(projectId: string | null): void {
     if (

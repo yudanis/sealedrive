@@ -130,10 +130,10 @@ export function SecretList() {
 
   const heading =
     filter === "all"
-      ? "All secrets"
+      ? "All entries"
       : filter === "unassigned"
       ? "Unassigned"
-      : activeProject?.name ?? "Secrets";
+      : activeProject?.name ?? "Entries";
 
   const defaultProjectId =
     filter !== "all" && filter !== "unassigned" ? filter : null;
@@ -147,6 +147,11 @@ export function SecretList() {
             <li key={s.id}>
               <div className="secret-info">
                 <span className="name">{s.name}</span>
+                {s.fields.length > 0 && (
+                  <span className="muted small fields-preview">
+                    {s.fields.map((f) => `${f.key}: ${f.value}`).join(" · ")}
+                  </span>
+                )}
                 <span className="muted small">
                   updated {new Date(s.updatedAt).toLocaleString()}
                 </span>
@@ -190,7 +195,7 @@ export function SecretList() {
             className={filter === "all" ? "active" : ""}
             onClick={() => setFilter("all")}
           >
-            <span>All secrets</span>
+            <span>All entries</span>
             <span className="count">{secrets.length}</span>
           </li>
           <li
@@ -273,14 +278,14 @@ export function SecretList() {
       <section className="secrets-main">
         <div className="panel-head">
           <h2>{heading}</h2>
-          <button onClick={openCreate}>+ New secret</button>
+          <button onClick={openCreate}>+ New entry</button>
         </div>
 
         {error && <p className="error">{error}</p>}
 
         {filtered.length === 0 ? (
           <div className="empty">
-            <p>No secrets here.</p>
+            <p>No entries here.</p>
             <p className="muted">
               Add one — it's encrypted before it touches disk.
             </p>

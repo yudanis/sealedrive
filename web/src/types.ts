@@ -5,10 +5,16 @@ export interface Project {
   updatedAt: string;
 }
 
+export interface SecretField {
+  key: string;
+  value: string;
+}
+
 export interface SecretSummary {
   id: string;
   name: string;
   projectId: string | null;
+  fields: SecretField[];
   createdAt: string;
   updatedAt: string;
 }

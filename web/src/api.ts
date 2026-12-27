@@ -1,4 +1,11 @@
-import type { Project, Secret, SecretSummary, Status, SyncStatus } from "./types";
+import type {
+  Project,
+  Secret,
+  SecretField,
+  SecretSummary,
+  Status,
+  SyncStatus,
+} from "./types";
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
@@ -40,12 +47,12 @@ export const api = {
     request<{ deleted: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
 
   listSecrets: () => request<{ secrets: SecretSummary[] }>("/api/secrets"),
-  getSecret: (id: string) =>
-    request<{ secret: Secret }>(`/api/secrets/${id}`),
+  getSecret: (id: string) => request<{ secret: Secret }>(`/api/secrets/${id}`),
   createSecret: (input: {
     name: string;
-    value: string;
+    value?: string;
     note?: string;
+    fields?: SecretField[];
     projectId?: string | null;
   }) =>
     request<{ secret: Secret }>("/api/secrets", {
@@ -58,6 +65,7 @@ export const api = {
       name: string;
       value: string;
       note: string;
+      fields: SecretField[];
       projectId: string | null;
     }>
   ) =>

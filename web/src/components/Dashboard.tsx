@@ -24,7 +24,7 @@ export function Dashboard({ onLocked }: { onLocked: () => void }) {
             className={tab === "secrets" ? "active" : ""}
             onClick={() => setTab("secrets")}
           >
-            Secrets
+            Entries
           </button>
           <button
             className={tab === "sync" ? "active" : ""}

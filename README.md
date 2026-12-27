@@ -2,11 +2,11 @@
 
 Store secrets locally — encrypted at rest — and sync them to Google Drive.
 
-Sealedrive is a self-hosted, local-first secret manager. Secrets are encrypted
-with a key derived from your passphrase (scrypt + AES-256-GCM) **before** they
-ever touch disk. The vault is a single encrypted JSON file that you can sync to
-your own Google Drive. Your passphrase never leaves your device, and Drive only
-ever sees ciphertext.
+Sealedrive is a self-hosted, local-first vault for credentials, API keys, and
+other sensitive info. Everything is encrypted with a key derived from your
+passphrase (scrypt + AES-256-GCM) **before** it ever touches disk. The vault is
+a single encrypted JSON file that you can sync to your own Google Drive. Your
+passphrase never leaves your device, and Drive only ever sees ciphertext.
 
 > **Status:** MVP. Local single-user web app. In-memory sessions (a server
 > restart re-locks the vault).
@@ -15,7 +15,8 @@ ever sees ciphertext.
 
 - 🔒 **Encrypted at rest** — scrypt key derivation + AES-256-GCM per-secret
 - 🔑 **Master passphrase** — one passphrase unlocks everything
-- 🗂️ **CRUD** for named secrets (name, value, note) with reveal/copy
+- 🗂️ **Structured entries** — a name, an optional secret value, custom fields
+  (domain, IP, port, username, …), and a note — with reveal/copy
 - 📁 **Projects** — group secrets into projects (create/rename/delete, with an "Unassigned" bucket)
 - ☁️ **Google Drive sync** — push/pull the encrypted vault as a single file
 - 🖥️ **Full web UI** — React + Vite frontend, Express + TypeScript backend
@@ -80,9 +81,10 @@ The server serves the built web app on http://localhost:4123.
 
 - **Unlock** → passphrase → scrypt (N=32768, r=8, p=1) → 32-byte key, verified
   against a known-value blob in the vault file.
-- **Store** → each secret's `{ name, value, note }` is encrypted with AES-256-GCM
-  (random IV per secret) and written to `vault.json` atomically (mode `0600`).
-  Secrets reference a project by id; project names are grouping labels only.
+- **Store** → each entry's `{ name, value, note, fields[] }` is encrypted with
+  AES-256-GCM (random IV per entry) and written to `vault.json` atomically
+  (mode `0600`). Entries reference a project by id; project names are grouping
+  labels only.
 - **Sync** → the entire encrypted vault file is uploaded to Drive using
   `appProperties` to identify it. Pull downloads it back and overwrites the
   local vault after verifying the passphrase.
