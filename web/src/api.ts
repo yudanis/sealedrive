@@ -1,3 +1,5 @@
+import type { Project, Secret, SecretSummary, Status, SyncStatus } from "./types";
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     credentials: "include",
@@ -15,7 +17,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  status: () => request<import("./types").Status>("/api/status"),
+  status: () => request<Status>("/api/status"),
   unlock: (passphrase: string) =>
     request<{ unlocked: boolean; created: boolean }>("/api/unlock", {
       method: "POST",
@@ -23,28 +25,50 @@ export const api = {
     }),
   lock: () => request<{ locked: boolean }>("/api/lock", { method: "POST" }),
 
-  listSecrets: () =>
-    request<{ secrets: import("./types").SecretSummary[] }>("/api/secrets"),
+  listProjects: () => request<{ projects: Project[] }>("/api/projects"),
+  createProject: (name: string) =>
+    request<{ project: Project }>("/api/projects", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  renameProject: (id: string, name: string) =>
+    request<{ project: Project }>(`/api/projects/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ name }),
+    }),
+  deleteProject: (id: string) =>
+    request<{ deleted: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
+
+  listSecrets: () => request<{ secrets: SecretSummary[] }>("/api/secrets"),
   getSecret: (id: string) =>
-    request<{ secret: import("./types").Secret }>(`/api/secrets/${id}`),
-  createSecret: (input: { name: string; value: string; note?: string }) =>
-    request<{ secret: import("./types").Secret }>("/api/secrets", {
+    request<{ secret: Secret }>(`/api/secrets/${id}`),
+  createSecret: (input: {
+    name: string;
+    value: string;
+    note?: string;
+    projectId?: string | null;
+  }) =>
+    request<{ secret: Secret }>("/api/secrets", {
       method: "POST",
       body: JSON.stringify(input),
     }),
   updateSecret: (
     id: string,
-    input: Partial<{ name: string; value: string; note: string }>
+    input: Partial<{
+      name: string;
+      value: string;
+      note: string;
+      projectId: string | null;
+    }>
   ) =>
-    request<{ secret: import("./types").Secret }>(`/api/secrets/${id}`, {
+    request<{ secret: Secret }>(`/api/secrets/${id}`, {
       method: "PUT",
       body: JSON.stringify(input),
     }),
   deleteSecret: (id: string) =>
     request<{ deleted: boolean }>(`/api/secrets/${id}`, { method: "DELETE" }),
 
-  syncStatus: () =>
-    request<import("./types").SyncStatus>("/api/sync/status"),
+  syncStatus: () => request<SyncStatus>("/api/sync/status"),
   authUrl: () => request<{ url: string }>("/api/sync/auth-url"),
   push: () =>
     request<{ ok: boolean; fileId: string; created: boolean }>("/api/sync/push", {

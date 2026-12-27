@@ -1,19 +1,26 @@
 import { useState } from "react";
 import { api } from "../api";
-import type { Secret } from "../types";
+import type { Project, Secret } from "../types";
 
 export function SecretEditor({
   initial,
+  projects,
+  defaultProjectId,
   onClose,
   onSaved,
 }: {
   initial: Secret | null;
+  projects: Project[];
+  defaultProjectId: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [value, setValue] = useState(initial?.value ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
+  const [projectId, setProjectId] = useState(
+    initial ? initial.projectId ?? "" : defaultProjectId ?? ""
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -23,11 +30,12 @@ export function SecretEditor({
     e.preventDefault();
     setBusy(true);
     setError(null);
+    const project = projectId || null;
     try {
       if (isEdit) {
-        await api.updateSecret(initial.id, { name, value, note });
+        await api.updateSecret(initial.id, { name, value, note, projectId: project });
       } else {
-        await api.createSecret({ name, value, note });
+        await api.createSecret({ name, value, note, projectId: project });
       }
       onSaved();
     } catch (err) {
@@ -61,6 +69,17 @@ export function SecretEditor({
               rows={4}
               required
             />
+          </label>
+          <label>
+            Project
+            <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+              <option value="">No project</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             Note <span className="muted small">(optional)</span>

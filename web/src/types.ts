@@ -1,6 +1,14 @@
+export interface Project {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SecretSummary {
   id: string;
   name: string;
+  projectId: string | null;
   createdAt: string;
   updatedAt: string;
 }

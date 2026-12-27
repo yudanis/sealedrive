@@ -16,6 +16,7 @@ ever sees ciphertext.
 - 🔒 **Encrypted at rest** — scrypt key derivation + AES-256-GCM per-secret
 - 🔑 **Master passphrase** — one passphrase unlocks everything
 - 🗂️ **CRUD** for named secrets (name, value, note) with reveal/copy
+- 📁 **Projects** — group secrets into projects (create/rename/delete, with an "Unassigned" bucket)
 - ☁️ **Google Drive sync** — push/pull the encrypted vault as a single file
 - 🖥️ **Full web UI** — React + Vite frontend, Express + TypeScript backend
 
@@ -81,6 +82,7 @@ The server serves the built web app on http://localhost:4123.
   against a known-value blob in the vault file.
 - **Store** → each secret's `{ name, value, note }` is encrypted with AES-256-GCM
   (random IV per secret) and written to `vault.json` atomically (mode `0600`).
+  Secrets reference a project by id; project names are grouping labels only.
 - **Sync** → the entire encrypted vault file is uploaded to Drive using
   `appProperties` to identify it. Pull downloads it back and overwrites the
   local vault after verifying the passphrase.
@@ -120,7 +122,7 @@ sealedrive/
 
 - [ ] Argon2id KDF option
 - [ ] Secret generation (passwords/tokens)
-- [ ] Categories/tags and search
+- [ ] Search across secrets
 - [ ] Automatic sync (on change + timer)
 - [ ] Multi-vault and sharing
 - [ ] CLI (`sealedrive` command)

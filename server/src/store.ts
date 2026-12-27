@@ -21,17 +21,26 @@ function verifyKey(key: Buffer, verify: EncryptedBlob): boolean {
   }
 }
 
+interface ProjectEntry {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 interface SecretEntry {
   id: string;
   createdAt: string;
   updatedAt: string;
+  projectId: string | null;
   blob: EncryptedBlob;
 }
 
 interface VaultFile {
-  version: 1;
+  version: number;
   kdf: KdfParams;
   verify: EncryptedBlob;
+  projects: ProjectEntry[];
   secrets: SecretEntry[];
 }
 
@@ -41,8 +50,9 @@ interface SecretData {
   note: string;
 }
 
-export interface Secret extends SecretData {
+export interface Project {
   id: string;
+  name: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -50,8 +60,24 @@ export interface Secret extends SecretData {
 export interface SecretSummary {
   id: string;
   name: string;
+  projectId: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface Secret extends SecretSummary {
+  value: string;
+  note: string;
+}
+
+// Tolerantly upgrade vault files from older versions that lack `projects`
+// and `projectId` fields.
+function normalize(file: VaultFile): VaultFile {
+  if (!Array.isArray(file.projects)) file.projects = [];
+  for (const entry of file.secrets) {
+    if (typeof entry.projectId !== "string") entry.projectId = null;
+  }
+  return file;
 }
 
 export class Vault {
@@ -60,7 +86,7 @@ export class Vault {
 
   private constructor(key: Buffer, file: VaultFile) {
     this.key = key;
-    this.file = file;
+    this.file = normalize(file);
   }
 
   static exists(): boolean {
@@ -75,9 +101,10 @@ export class Vault {
       const salt = newSalt();
       const key = await deriveKey(passphrase, salt, KDF);
       const file: VaultFile = {
-        version: 1,
+        version: 2,
         kdf: { ...KDF, salt: salt.toString("base64") },
         verify: encrypt(key, VERIFY_TEXT),
+        projects: [],
         secrets: [],
       };
       const vault = new Vault(key, file);
@@ -115,12 +142,58 @@ export class Vault {
     return vault;
   }
 
+  // ---- Projects ----
+
+  listProjects(): Project[] {
+    return this.file.projects.map((p) => ({ ...p }));
+  }
+
+  addProject(name: string): Project {
+    const trimmed = name.trim();
+    this.assertProjectNameAvailable(trimmed);
+    const now = new Date().toISOString();
+    const project: ProjectEntry = {
+      id: randomUUID(),
+      name: trimmed,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.file.projects.push(project);
+    this.persist();
+    return { ...project };
+  }
+
+  renameProject(id: string, name: string): Project | undefined {
+    const project = this.file.projects.find((p) => p.id === id);
+    if (!project) return undefined;
+    const trimmed = name.trim();
+    this.assertProjectNameAvailable(trimmed, id);
+    project.name = trimmed;
+    project.updatedAt = new Date().toISOString();
+    this.persist();
+    return { ...project };
+  }
+
+  removeProject(id: string): boolean {
+    const idx = this.file.projects.findIndex((p) => p.id === id);
+    if (idx === -1) return false;
+    this.file.projects.splice(idx, 1);
+    for (const entry of this.file.secrets) {
+      if (entry.projectId === id) entry.projectId = null;
+    }
+    this.persist();
+    return true;
+  }
+
+  // ---- Secrets ----
+
   list(): SecretSummary[] {
     return this.file.secrets.map((entry) => {
       const data = JSON.parse(decrypt(this.key, entry.blob)) as SecretData;
       return {
         id: entry.id,
         name: data.name,
+        projectId: entry.projectId,
         createdAt: entry.createdAt,
         updatedAt: entry.updatedAt,
       };
@@ -136,27 +209,48 @@ export class Vault {
       name: data.name,
       value: data.value,
       note: data.note,
+      projectId: entry.projectId,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
     };
   }
 
-  add(name: string, value: string, note = ""): Secret {
+  add(
+    name: string,
+    value: string,
+    note = "",
+    projectId: string | null = null
+  ): Secret {
+    this.assertProject(projectId);
     const now = new Date().toISOString();
     const entry: SecretEntry = {
       id: randomUUID(),
       createdAt: now,
       updatedAt: now,
+      projectId,
       blob: encrypt(this.key, JSON.stringify({ name, value, note })),
     };
     this.file.secrets.push(entry);
     this.persist();
-    return { id: entry.id, name, value, note, createdAt: now, updatedAt: now };
+    return {
+      id: entry.id,
+      name,
+      value,
+      note,
+      projectId,
+      createdAt: now,
+      updatedAt: now,
+    };
   }
 
   update(
     id: string,
-    patch: { name?: string; value?: string; note?: string }
+    patch: {
+      name?: string;
+      value?: string;
+      note?: string;
+      projectId?: string | null;
+    }
   ): Secret | undefined {
     const entry = this.file.secrets.find((s) => s.id === id);
     if (!entry) return undefined;
@@ -166,7 +260,11 @@ export class Vault {
       value: patch.value ?? current.value,
       note: patch.note ?? current.note,
     };
+    const nextProjectId =
+      patch.projectId !== undefined ? patch.projectId : entry.projectId;
+    this.assertProject(nextProjectId);
     entry.blob = encrypt(this.key, JSON.stringify(next));
+    entry.projectId = nextProjectId;
     entry.updatedAt = new Date().toISOString();
     this.persist();
     return {
@@ -174,6 +272,7 @@ export class Vault {
       name: next.name,
       value: next.value,
       note: next.note,
+      projectId: nextProjectId,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
     };
@@ -189,6 +288,26 @@ export class Vault {
 
   exportEncrypted(): Buffer {
     return Buffer.from(JSON.stringify(this.file, null, 2), "utf8");
+  }
+
+  // ---- Internals ----
+
+  private assertProject(projectId: string | null): void {
+    if (
+      projectId !== null &&
+      !this.file.projects.some((p) => p.id === projectId)
+    ) {
+      throw new Error("Unknown project");
+    }
+  }
+
+  private assertProjectNameAvailable(name: string, exceptId?: string): void {
+    const exists = this.file.projects.some(
+      (p) => p.id !== exceptId && p.name.toLowerCase() === name.toLowerCase()
+    );
+    if (exists) {
+      throw new Error("A project with this name already exists");
+    }
   }
 
   private persist(): void {

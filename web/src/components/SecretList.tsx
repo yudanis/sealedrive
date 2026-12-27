@@ -1,19 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import type { Secret, SecretSummary } from "../types";
+import type { Project, Secret, SecretSummary } from "../types";
 import { SecretEditor } from "./SecretEditor";
 
+type Filter = "all" | "unassigned" | string;
+
 export function SecretList() {
+  const [projects, setProjects] = useState<Project[]>([]);
   const [secrets, setSecrets] = useState<SecretSummary[]>([]);
   const [revealed, setRevealed] = useState<Record<string, Secret>>({});
+  const [filter, setFilter] = useState<Filter>("all");
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Secret | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [creating, setCreating] = useState(false);
+  const [newProjectName, setNewProjectName] = useState("");
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renamingName, setRenamingName] = useState("");
+
   const load = useCallback(async () => {
     try {
-      const data = await api.listSecrets();
-      setSecrets(data.secrets);
+      const [p, s] = await Promise.all([api.listProjects(), api.listSecrets()]);
+      setProjects(p.projects);
+      setSecrets(s.secrets);
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -23,6 +33,9 @@ export function SecretList() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const countFor = (projectId: string | null) =>
+    secrets.filter((s) => s.projectId === projectId).length;
 
   async function toggleReveal(id: string) {
     if (revealed[id]) {
@@ -37,13 +50,18 @@ export function SecretList() {
     setRevealed((prev) => ({ ...prev, [id]: secret }));
   }
 
-  async function copyValue(id: string, value: string) {
+  async function copyValue(value: string) {
     await navigator.clipboard.writeText(value);
   }
 
-  async function remove(id: string) {
+  async function removeSecret(id: string) {
     if (!confirm("Delete this secret permanently?")) return;
     await api.deleteSecret(id);
+    setRevealed((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     load();
   }
 
@@ -52,69 +70,252 @@ export function SecretList() {
     setEditorOpen(true);
   }
 
-  function openEdit(secret: Secret) {
+  async function openEdit(id: string) {
+    const { secret } = await api.getSecret(id);
     setEditing(secret);
     setEditorOpen(true);
   }
 
-  return (
-    <div className="panel">
-      <div className="panel-head">
-        <h2>Secrets</h2>
-        <button onClick={openCreate}>+ New secret</button>
-      </div>
+  async function createProject(e: React.FormEvent) {
+    e.preventDefault();
+    const name = newProjectName.trim();
+    if (!name) return;
+    try {
+      await api.createProject(name);
+      setNewProjectName("");
+      setCreating(false);
+      load();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
 
-      {error && <p className="error">{error}</p>}
+  async function renameProject(e: React.FormEvent) {
+    e.preventDefault();
+    const name = renamingName.trim();
+    if (!name || !renamingId) return;
+    try {
+      await api.renameProject(renamingId, name);
+      setRenamingId(null);
+      setRenamingName("");
+      load();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
 
-      {secrets.length === 0 ? (
-        <div className="empty">
-          <p>No secrets yet.</p>
-          <p className="muted">Add one to get started — it's encrypted before it touches disk.</p>
-        </div>
-      ) : (
-        <ul className="secret-list">
-          {secrets.map((s) => {
-            const r = revealed[s.id];
-            return (
-              <li key={s.id}>
-                <div className="secret-info">
-                  <span className="name">{s.name}</span>
-                  <span className="muted small">
-                    updated {new Date(s.updatedAt).toLocaleString()}
-                  </span>
-                </div>
-                <div className="secret-actions">
-                  {r ? (
-                    <>
-                      <code className="value">{r.value}</code>
-                      <button className="ghost" onClick={() => copyValue(s.id, r.value)}>
-                        Copy
-                      </button>
-                      <button className="ghost" onClick={() => toggleReveal(s.id)}>
-                        Hide
-                      </button>
-                    </>
-                  ) : (
-                    <button className="ghost" onClick={() => toggleReveal(s.id)}>
-                      Reveal
+  async function removeProject(id: string) {
+    if (
+      !confirm(
+        "Delete this project? Its secrets will be moved to 'Unassigned' (not deleted)."
+      )
+    )
+      return;
+    await api.deleteProject(id);
+    if (filter === id) setFilter("all");
+    load();
+  }
+
+  const filtered =
+    filter === "all"
+      ? secrets
+      : secrets.filter((s) =>
+          filter === "unassigned" ? s.projectId === null : s.projectId === filter
+        );
+
+  const activeProject =
+    filter !== "all" && filter !== "unassigned"
+      ? projects.find((p) => p.id === filter)
+      : undefined;
+
+  const heading =
+    filter === "all"
+      ? "All secrets"
+      : filter === "unassigned"
+      ? "Unassigned"
+      : activeProject?.name ?? "Secrets";
+
+  const defaultProjectId =
+    filter !== "all" && filter !== "unassigned" ? filter : null;
+
+  function renderList(list: SecretSummary[]) {
+    return (
+      <ul className="secret-list">
+        {list.map((s) => {
+          const r = revealed[s.id];
+          return (
+            <li key={s.id}>
+              <div className="secret-info">
+                <span className="name">{s.name}</span>
+                <span className="muted small">
+                  updated {new Date(s.updatedAt).toLocaleString()}
+                </span>
+              </div>
+              <div className="secret-actions">
+                {r ? (
+                  <>
+                    <code className="value">{r.value}</code>
+                    <button className="ghost" onClick={() => copyValue(r.value)}>
+                      Copy
                     </button>
-                  )}
-                  <button className="ghost" onClick={() => openEdit(r ?? { ...s, value: "", note: "" })}>
-                    Edit
+                    <button className="ghost" onClick={() => toggleReveal(s.id)}>
+                      Hide
+                    </button>
+                  </>
+                ) : (
+                  <button className="ghost" onClick={() => toggleReveal(s.id)}>
+                    Reveal
                   </button>
-                  <button className="ghost danger" onClick={() => remove(s.id)}>
-                    Delete
-                  </button>
-                </div>
-              </li>
-            );
-          })}
+                )}
+                <button className="ghost" onClick={() => openEdit(s.id)}>
+                  Edit
+                </button>
+                <button className="ghost danger" onClick={() => removeSecret(s.id)}>
+                  Delete
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
+  return (
+    <div className="secrets-layout">
+      <aside className="sidebar">
+        <div className="sidebar-title">Projects</div>
+        <ul className="project-list">
+          <li
+            className={filter === "all" ? "active" : ""}
+            onClick={() => setFilter("all")}
+          >
+            <span>All secrets</span>
+            <span className="count">{secrets.length}</span>
+          </li>
+          <li
+            className={filter === "unassigned" ? "active" : ""}
+            onClick={() => setFilter("unassigned")}
+          >
+            <span>Unassigned</span>
+            <span className="count">{countFor(null)}</span>
+          </li>
+          {projects.map((p) => (
+            <li
+              key={p.id}
+              className={filter === p.id ? "active" : ""}
+              onClick={() => setFilter(p.id)}
+            >
+              {renamingId === p.id ? (
+                <form onSubmit={renameProject} className="inline-form">
+                  <input
+                    autoFocus
+                    value={renamingName}
+                    onChange={(e) => setRenamingName(e.target.value)}
+                    onBlur={() => {
+                      setRenamingId(null);
+                      setRenamingName("");
+                    }}
+                  />
+                </form>
+              ) : (
+                <>
+                  <span className="project-name">{p.name}</span>
+                  <span className="count">{countFor(p.id)}</span>
+                  <span className="row-actions">
+                    <button
+                      title="Rename"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRenamingId(p.id);
+                        setRenamingName(p.name);
+                      }}
+                    >
+                      ✎
+                    </button>
+                    <button
+                      title="Delete"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeProject(p.id);
+                      }}
+                    >
+                      🗑
+                    </button>
+                  </span>
+                </>
+              )}
+            </li>
+          ))}
         </ul>
-      )}
+        <div className="sidebar-footer">
+          {creating ? (
+            <form onSubmit={createProject} className="inline-form">
+              <input
+                autoFocus
+                value={newProjectName}
+                onChange={(e) => setNewProjectName(e.target.value)}
+                onBlur={() => {
+                  setCreating(false);
+                  setNewProjectName("");
+                }}
+                placeholder="Project name"
+              />
+            </form>
+          ) : (
+            <button className="ghost new-project" onClick={() => setCreating(true)}>
+              + New project
+            </button>
+          )}
+        </div>
+      </aside>
+
+      <section className="secrets-main">
+        <div className="panel-head">
+          <h2>{heading}</h2>
+          <button onClick={openCreate}>+ New secret</button>
+        </div>
+
+        {error && <p className="error">{error}</p>}
+
+        {filtered.length === 0 ? (
+          <div className="empty">
+            <p>No secrets here.</p>
+            <p className="muted">
+              Add one — it's encrypted before it touches disk.
+            </p>
+          </div>
+        ) : filter === "all" ? (
+          <>
+            {projects.map((p) => {
+              const list = filtered.filter((s) => s.projectId === p.id);
+              return list.length ? (
+                <div key={p.id} className="group">
+                  <h3 className="group-title">{p.name}</h3>
+                  {renderList(list)}
+                </div>
+              ) : null;
+            })}
+            {(() => {
+              const unassigned = filtered.filter((s) => s.projectId === null);
+              return unassigned.length ? (
+                <div className="group">
+                  <h3 className="group-title">Unassigned</h3>
+                  {renderList(unassigned)}
+                </div>
+              ) : null;
+            })()}
+          </>
+        ) : (
+          renderList(filtered)
+        )}
+      </section>
 
       {editorOpen && (
         <SecretEditor
           initial={editing}
+          projects={projects}
+          defaultProjectId={defaultProjectId}
           onClose={() => setEditorOpen(false)}
           onSaved={() => {
             setEditorOpen(false);
