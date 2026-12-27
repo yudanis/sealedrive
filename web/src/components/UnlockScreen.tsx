@@ -32,7 +32,7 @@ export function UnlockScreen({
   return (
     <div className="center">
       <div className="card unlock">
-        <div className="logo">🔐</div>
+        <img className="logo-img" src="/logo.svg" alt="Sealedrive logo" />
         <h1>Sealedrive</h1>
         <p className="muted">
           {initialized

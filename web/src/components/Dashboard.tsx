@@ -17,7 +17,8 @@ export function Dashboard({ onLocked }: { onLocked: () => void }) {
     <div className="app">
       <header>
         <div className="brand">
-          <span className="logo-sm">🔐</span> Sealedrive
+          <img className="brand-logo" src="/logo.svg" alt="Sealedrive" />
+          Sealedrive
         </div>
         <nav>
           <button
