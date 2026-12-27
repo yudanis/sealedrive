@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import type { Project, Secret, SecretSummary } from "../types";
 import { SecretEditor } from "./SecretEditor";
@@ -14,8 +14,10 @@ export function SecretList() {
   const [editing, setEditing] = useState<Secret | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [creating, setCreating] = useState(false);
-  const [newProjectName, setNewProjectName] = useState("");
+  const [createState, setCreateState] = useState<{
+    parentId: string | null;
+  } | null>(null);
+  const [newName, setNewName] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingName, setRenamingName] = useState("");
 
@@ -34,9 +36,32 @@ export function SecretList() {
     load();
   }, [load]);
 
+  // --- tree helpers ---
+  const projectById = new Map(projects.map((p) => [p.id, p]));
+  const childrenByParent = new Map<string | null, Project[]>();
+  for (const p of projects) {
+    const key = p.parentId;
+    if (!childrenByParent.has(key)) childrenByParent.set(key, []);
+    childrenByParent.get(key)!.push(p);
+  }
+
+  function projectPath(id: string): string {
+    const parts: string[] = [];
+    let cursor: string | null = id;
+    let guard = 0;
+    while (cursor && guard++ < 100) {
+      const p = projectById.get(cursor);
+      if (!p) break;
+      parts.unshift(p.name);
+      cursor = p.parentId;
+    }
+    return parts.join(" / ");
+  }
+
   const countFor = (projectId: string | null) =>
     secrets.filter((s) => s.projectId === projectId).length;
 
+  // --- secret actions ---
   async function toggleReveal(id: string) {
     if (revealed[id]) {
       setRevealed((prev) => {
@@ -55,7 +80,7 @@ export function SecretList() {
   }
 
   async function removeSecret(id: string) {
-    if (!confirm("Delete this secret permanently?")) return;
+    if (!confirm("Delete this entry permanently?")) return;
     await api.deleteSecret(id);
     setRevealed((prev) => {
       const next = { ...prev };
@@ -76,14 +101,15 @@ export function SecretList() {
     setEditorOpen(true);
   }
 
-  async function createProject(e: React.FormEvent) {
+  // --- project actions ---
+  async function createProject(e: React.FormEvent, parentId: string | null) {
     e.preventDefault();
-    const name = newProjectName.trim();
+    const name = newName.trim();
     if (!name) return;
     try {
-      await api.createProject(name);
-      setNewProjectName("");
-      setCreating(false);
+      await api.createProject(name, parentId);
+      setNewName("");
+      setCreateState(null);
       load();
     } catch (err) {
       setError((err as Error).message);
@@ -95,7 +121,7 @@ export function SecretList() {
     const name = renamingName.trim();
     if (!name || !renamingId) return;
     try {
-      await api.renameProject(renamingId, name);
+      await api.updateProject(renamingId, { name });
       setRenamingId(null);
       setRenamingName("");
       load();
@@ -107,7 +133,7 @@ export function SecretList() {
   async function removeProject(id: string) {
     if (
       !confirm(
-        "Delete this project? Its secrets will be moved to 'Unassigned' (not deleted)."
+        "Delete this group? Its sub-groups move up a level and its entries move to Unassigned (nothing is deleted)."
       )
     )
       return;
@@ -116,6 +142,7 @@ export function SecretList() {
     load();
   }
 
+  // --- derived ---
   const filtered =
     filter === "all"
       ? secrets
@@ -123,21 +150,23 @@ export function SecretList() {
           filter === "unassigned" ? s.projectId === null : s.projectId === filter
         );
 
-  const activeProject =
-    filter !== "all" && filter !== "unassigned"
-      ? projects.find((p) => p.id === filter)
-      : undefined;
-
   const heading =
     filter === "all"
       ? "All entries"
       : filter === "unassigned"
       ? "Unassigned"
-      : activeProject?.name ?? "Entries";
+      : projectById.has(filter)
+      ? projectPath(filter)
+      : "Entries";
 
   const defaultProjectId =
     filter !== "all" && filter !== "unassigned" ? filter : null;
 
+  const projectOptions = projects
+    .map((p) => ({ id: p.id, label: projectPath(p.id) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
+  // --- render helpers ---
   function renderList(list: SecretSummary[]) {
     return (
       <ul className="secret-list">
@@ -192,10 +221,99 @@ export function SecretList() {
     );
   }
 
+  function renderProjectNode(p: Project, depth: number) {
+    const children = childrenByParent.get(p.id) ?? [];
+    const isRenaming = renamingId === p.id;
+    const isCreatingChild = createState?.parentId === p.id;
+    return (
+      <Fragment key={p.id}>
+        <li
+          className={filter === p.id ? "active" : ""}
+          style={{ paddingLeft: 10 + depth * 16 }}
+          onClick={() => setFilter(p.id)}
+        >
+          {isRenaming ? (
+            <form
+              className="inline-form"
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={renameProject}
+            >
+              <input
+                autoFocus
+                value={renamingName}
+                onChange={(e) => setRenamingName(e.target.value)}
+                onBlur={() => {
+                  setRenamingId(null);
+                  setRenamingName("");
+                }}
+              />
+            </form>
+          ) : (
+            <>
+              <span className="project-name">{p.name}</span>
+              <span className="count">{countFor(p.id)}</span>
+              <span className="row-actions">
+                <button
+                  title="New sub-group"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setCreateState({ parentId: p.id });
+                    setNewName("");
+                  }}
+                >
+                  ＋
+                </button>
+                <button
+                  title="Rename"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setRenamingId(p.id);
+                    setRenamingName(p.name);
+                  }}
+                >
+                  ✎
+                </button>
+                <button
+                  title="Delete"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    removeProject(p.id);
+                  }}
+                >
+                  🗑
+                </button>
+              </span>
+            </>
+          )}
+        </li>
+        {isCreatingChild && (
+          <li key="new" style={{ paddingLeft: 10 + (depth + 1) * 16 }}>
+            <form
+              className="inline-form"
+              onSubmit={(e) => createProject(e, p.id)}
+            >
+              <input
+                autoFocus
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onBlur={() => {
+                  setCreateState(null);
+                  setNewName("");
+                }}
+                placeholder="Sub-group name"
+              />
+            </form>
+          </li>
+        )}
+        {children.map((c) => renderProjectNode(c, depth + 1))}
+      </Fragment>
+    );
+  }
+
   return (
     <div className="secrets-layout">
       <aside className="sidebar">
-        <div className="sidebar-title">Projects</div>
+        <div className="sidebar-title">Groups</div>
         <ul className="project-list">
           <li
             className={filter === "all" ? "active" : ""}
@@ -211,71 +329,34 @@ export function SecretList() {
             <span>Unassigned</span>
             <span className="count">{countFor(null)}</span>
           </li>
-          {projects.map((p) => (
-            <li
-              key={p.id}
-              className={filter === p.id ? "active" : ""}
-              onClick={() => setFilter(p.id)}
-            >
-              {renamingId === p.id ? (
-                <form onSubmit={renameProject} className="inline-form">
-                  <input
-                    autoFocus
-                    value={renamingName}
-                    onChange={(e) => setRenamingName(e.target.value)}
-                    onBlur={() => {
-                      setRenamingId(null);
-                      setRenamingName("");
-                    }}
-                  />
-                </form>
-              ) : (
-                <>
-                  <span className="project-name">{p.name}</span>
-                  <span className="count">{countFor(p.id)}</span>
-                  <span className="row-actions">
-                    <button
-                      title="Rename"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setRenamingId(p.id);
-                        setRenamingName(p.name);
-                      }}
-                    >
-                      ✎
-                    </button>
-                    <button
-                      title="Delete"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeProject(p.id);
-                      }}
-                    >
-                      🗑
-                    </button>
-                  </span>
-                </>
-              )}
-            </li>
-          ))}
+          {(childrenByParent.get(null) ?? []).map((p) => renderProjectNode(p, 0))}
         </ul>
         <div className="sidebar-footer">
-          {creating ? (
-            <form onSubmit={createProject} className="inline-form">
+          {createState?.parentId === null ? (
+            <form
+              className="inline-form"
+              onSubmit={(e) => createProject(e, null)}
+            >
               <input
                 autoFocus
-                value={newProjectName}
-                onChange={(e) => setNewProjectName(e.target.value)}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
                 onBlur={() => {
-                  setCreating(false);
-                  setNewProjectName("");
+                  setCreateState(null);
+                  setNewName("");
                 }}
-                placeholder="Project name"
+                placeholder="Group name"
               />
             </form>
           ) : (
-            <button className="ghost new-project" onClick={() => setCreating(true)}>
-              + New project
+            <button
+              className="ghost new-project"
+              onClick={() => {
+                setCreateState({ parentId: null });
+                setNewName("");
+              }}
+            >
+              + New group
             </button>
           )}
         </div>
@@ -292,9 +373,7 @@ export function SecretList() {
         {filtered.length === 0 ? (
           <div className="empty">
             <p>No entries here.</p>
-            <p className="muted">
-              Add one — it's encrypted before it touches disk.
-            </p>
+            <p className="muted">Add one — it's encrypted before it touches disk.</p>
           </div>
         ) : filter === "all" ? (
           <>
@@ -302,7 +381,7 @@ export function SecretList() {
               const list = filtered.filter((s) => s.projectId === p.id);
               return list.length ? (
                 <div key={p.id} className="group">
-                  <h3 className="group-title">{p.name}</h3>
+                  <h3 className="group-title">{projectPath(p.id)}</h3>
                   {renderList(list)}
                 </div>
               ) : null;
@@ -325,7 +404,7 @@ export function SecretList() {
       {editorOpen && (
         <SecretEditor
           initial={editing}
-          projects={projects}
+          projectOptions={projectOptions}
           defaultProjectId={defaultProjectId}
           onClose={() => setEditorOpen(false)}
           onSaved={() => {

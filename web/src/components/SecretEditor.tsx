@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { api } from "../api";
-import type { Project, Secret, SecretField } from "../types";
+import type { Secret, SecretField } from "../types";
 
 export function SecretEditor({
   initial,
-  projects,
+  projectOptions,
   defaultProjectId,
   onClose,
   onSaved,
 }: {
   initial: Secret | null;
-  projects: Project[];
+  projectOptions: { id: string; label: string }[];
   defaultProjectId: string | null;
   onClose: () => void;
   onSaved: () => void;
@@ -116,12 +116,12 @@ export function SecretEditor({
             </span>
           </div>
           <label>
-            Project
+            Group
             <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
               <option value="">No project</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
+              {projectOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
                 </option>
               ))}
             </select>

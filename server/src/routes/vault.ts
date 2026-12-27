@@ -34,20 +34,24 @@ router.post("/projects", (req, res) => {
     return;
   }
   try {
-    res.status(201).json({ project: res.locals.vault.addProject(name) });
+    const parentId = parseProjectId(req.body?.parentId) ?? null;
+    res.status(201).json({ project: res.locals.vault.addProject(name, parentId) });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
   }
 });
 
 router.put("/projects/:id", (req, res) => {
-  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
-  if (!name) {
-    res.status(400).json({ error: "name is required" });
+  const { name, parentId } = req.body ?? {};
+  const patch: { name?: string; parentId?: string | null } = {};
+  if (typeof name === "string" && name.trim() !== "") patch.name = name.trim();
+  if (parentId !== undefined) patch.parentId = parseProjectId(parentId) ?? null;
+  if (Object.keys(patch).length === 0) {
+    res.status(400).json({ error: "nothing to update" });
     return;
   }
   try {
-    const project = res.locals.vault.renameProject(req.params.id, name);
+    const project = res.locals.vault.updateProject(req.params.id, patch);
     if (!project) {
       res.status(404).json({ error: "not found" });
       return;

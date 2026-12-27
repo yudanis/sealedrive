@@ -33,15 +33,18 @@ export const api = {
   lock: () => request<{ locked: boolean }>("/api/lock", { method: "POST" }),
 
   listProjects: () => request<{ projects: Project[] }>("/api/projects"),
-  createProject: (name: string) =>
+  createProject: (name: string, parentId: string | null = null) =>
     request<{ project: Project }>("/api/projects", {
       method: "POST",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, parentId }),
     }),
-  renameProject: (id: string, name: string) =>
+  updateProject: (
+    id: string,
+    input: { name?: string; parentId?: string | null }
+  ) =>
     request<{ project: Project }>(`/api/projects/${id}`, {
       method: "PUT",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify(input),
     }),
   deleteProject: (id: string) =>
     request<{ deleted: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),

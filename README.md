@@ -18,7 +18,8 @@ passphrase never leaves your device, and Drive only ever sees ciphertext.
 - 🗂️ **Structured entries** — a name, an optional secret value (a single value or
   a whole multi-line block like a `.env` file), custom fields
   (domain, IP, port, username, …), and a note — with reveal/copy
-- 📁 **Projects** — group secrets into projects (create/rename/delete, with an "Unassigned" bucket)
+- 📁 **Nested groups** — organize entries into a hierarchy (e.g. `envilab → Staging`
+  and `envilab → Production`), with create/rename/delete and an "Unassigned" bucket
 - ☁️ **Google Drive sync** — push/pull the encrypted vault as a single file
 - 🖥️ **Full web UI** — React + Vite frontend, Express + TypeScript backend
 
@@ -84,8 +85,8 @@ The server serves the built web app on http://localhost:4123.
   against a known-value blob in the vault file.
 - **Store** → each entry's `{ name, value, note, fields[] }` is encrypted with
   AES-256-GCM (random IV per entry) and written to `vault.json` atomically
-  (mode `0600`). Entries reference a project by id; project names are grouping
-  labels only.
+  (mode `0600`). Entries reference a group by id; groups form a hierarchy via
+  `parentId`, and group names are grouping labels only.
 - **Sync** → the entire encrypted vault file is uploaded to Drive using
   `appProperties` to identify it. Pull downloads it back and overwrites the
   local vault after verifying the passphrase.

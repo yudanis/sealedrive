@@ -24,6 +24,7 @@ function verifyKey(key: Buffer, verify: EncryptedBlob): boolean {
 interface ProjectEntry {
   id: string;
   name: string;
+  parentId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -59,6 +60,7 @@ export interface SecretField {
 export interface Project {
   id: string;
   name: string;
+  parentId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -77,10 +79,13 @@ export interface Secret extends SecretSummary {
   note: string;
 }
 
-// Tolerantly upgrade vault files from older versions that lack `projects`
-// and `projectId` fields.
+// Tolerantly upgrade vault files from older versions that lack `projects`,
+// `projectId`, and `parentId` fields.
 function normalize(file: VaultFile): VaultFile {
   if (!Array.isArray(file.projects)) file.projects = [];
+  for (const project of file.projects) {
+    if (typeof project.parentId !== "string") project.parentId = null;
+  }
   for (const entry of file.secrets) {
     if (typeof entry.projectId !== "string") entry.projectId = null;
   }
@@ -119,7 +124,7 @@ export class Vault {
       const salt = newSalt();
       const key = await deriveKey(passphrase, salt, KDF);
       const file: VaultFile = {
-        version: 3,
+        version: 4,
         kdf: { ...KDF, salt: salt.toString("base64") },
         verify: encrypt(key, VERIFY_TEXT),
         projects: [],
@@ -166,13 +171,15 @@ export class Vault {
     return this.file.projects.map((p) => ({ ...p }));
   }
 
-  addProject(name: string): Project {
+  addProject(name: string, parentId: string | null = null): Project {
     const trimmed = name.trim();
-    this.assertProjectNameAvailable(trimmed);
+    this.assertProjectNameAvailable(trimmed, parentId);
+    this.assertParentExists(parentId);
     const now = new Date().toISOString();
     const project: ProjectEntry = {
       id: randomUUID(),
       name: trimmed,
+      parentId,
       createdAt: now,
       updatedAt: now,
     };
@@ -181,12 +188,21 @@ export class Vault {
     return { ...project };
   }
 
-  renameProject(id: string, name: string): Project | undefined {
+  updateProject(
+    id: string,
+    patch: { name?: string; parentId?: string | null }
+  ): Project | undefined {
     const project = this.file.projects.find((p) => p.id === id);
     if (!project) return undefined;
-    const trimmed = name.trim();
-    this.assertProjectNameAvailable(trimmed, id);
-    project.name = trimmed;
+    if (patch.name !== undefined) {
+      const trimmed = patch.name.trim();
+      this.assertProjectNameAvailable(trimmed, project.parentId, id);
+      project.name = trimmed;
+    }
+    if (patch.parentId !== undefined) {
+      this.assertValidParent(id, patch.parentId);
+      project.parentId = patch.parentId;
+    }
     project.updatedAt = new Date().toISOString();
     this.persist();
     return { ...project };
@@ -195,7 +211,13 @@ export class Vault {
   removeProject(id: string): boolean {
     const idx = this.file.projects.findIndex((p) => p.id === id);
     if (idx === -1) return false;
+    const project = this.file.projects[idx];
+    // Promote child projects up one level (no data loss).
+    for (const child of this.file.projects) {
+      if (child.parentId === id) child.parentId = project.parentId;
+    }
     this.file.projects.splice(idx, 1);
+    // Unassign secrets that belonged directly to this project.
     for (const entry of this.file.secrets) {
       if (entry.projectId === id) entry.projectId = null;
     }
@@ -345,12 +367,45 @@ export class Vault {
     }
   }
 
-  private assertProjectNameAvailable(name: string, exceptId?: string): void {
+  private assertParentExists(parentId: string | null): void {
+    if (parentId !== null && !this.file.projects.some((p) => p.id === parentId)) {
+      throw new Error("Unknown parent project");
+    }
+  }
+
+  private assertValidParent(projectId: string, parentId: string | null): void {
+    if (parentId === null) return;
+    if (parentId === projectId) {
+      throw new Error("A project cannot be its own parent");
+    }
+    const parent = this.file.projects.find((p) => p.id === parentId);
+    if (!parent) {
+      throw new Error("Unknown parent project");
+    }
+    // Cycle check: the new parent must not be a descendant of this project.
+    let cursor: string | null = parent.id;
+    while (cursor !== null) {
+      if (cursor === projectId) {
+        throw new Error("Cannot move a project under one of its own sub-groups");
+      }
+      cursor =
+        this.file.projects.find((p) => p.id === cursor)?.parentId ?? null;
+    }
+  }
+
+  private assertProjectNameAvailable(
+    name: string,
+    parentId: string | null,
+    exceptId?: string
+  ): void {
     const exists = this.file.projects.some(
-      (p) => p.id !== exceptId && p.name.toLowerCase() === name.toLowerCase()
+      (p) =>
+        p.id !== exceptId &&
+        p.parentId === parentId &&
+        p.name.toLowerCase() === name.toLowerCase()
     );
     if (exists) {
-      throw new Error("A project with this name already exists");
+      throw new Error("A group with this name already exists here");
     }
   }
 
