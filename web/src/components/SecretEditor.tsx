@@ -93,8 +93,10 @@ export function SecretEditor({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>{isEdit ? "Edit entry" : "New entry"}</h2>
-        <form onSubmit={submit}>
+        <div className="modal-head">
+          <h2>{isEdit ? "Edit entry" : "New entry"}</h2>
+        </div>
+        <form id="entry-form" className="modal-body" onSubmit={submit}>
           <label>
             Name
             <input
@@ -202,15 +204,15 @@ export function SecretEditor({
           </label>
 
           {error && <p className="error">{error}</p>}
-          <div className="modal-actions">
-            <button type="button" className="ghost" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" disabled={busy || !name.trim()}>
-              {busy ? "Saving…" : "Save"}
-            </button>
-          </div>
         </form>
+        <div className="modal-foot">
+          <button type="button" className="ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" form="entry-form" disabled={busy || !name.trim()}>
+            {busy ? "Saving…" : "Save"}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -323,21 +323,41 @@ main {
   align-items: center;
   justify-content: center;
   padding: 24px;
+  overflow-y: auto;
 }
 
 .modal {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 24px;
   width: 100%;
   max-width: 480px;
+  max-height: calc(100vh - 48px);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  overflow: hidden;
 }
 
-.modal-actions {
+.modal-head {
+  flex: 0 0 auto;
+  padding: 20px 24px 12px;
+}
+
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 24px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.modal-foot {
+  flex: 0 0 auto;
+  padding: 14px 24px 20px;
+  border-top: 1px solid var(--border);
   display: flex;
   justify-content: flex-end;
   gap: 8px;
