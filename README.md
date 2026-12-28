@@ -1,5 +1,7 @@
 # 🔐 Sealedrive
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Store secrets locally — encrypted at rest — and sync them to Google Drive.
 
 Sealedrive is a self-hosted, local-first vault for credentials, API keys, and
@@ -10,6 +12,10 @@ passphrase never leaves your device, and Drive only ever sees ciphertext.
 
 > **Status:** MVP. Local single-user web app. In-memory sessions (a server
 > restart re-locks the vault).
+
+## Screenshot
+
+![Sealedrive lock screen](docs/screenshot.png)
 
 ## Features
 
@@ -134,4 +140,4 @@ sealedrive/
 
 ## License
 
-MIT
+[MIT](LICENSE)
