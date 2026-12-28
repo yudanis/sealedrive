@@ -639,3 +639,31 @@ main {
   font-weight: 600;
   color: var(--accent);
 }
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin: 0 -4px;
+}
+
+.tabs .tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  font-weight: 500;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.tabs .tab:hover {
+  background: transparent;
+  color: var(--text);
+}
+
+.tabs .tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}

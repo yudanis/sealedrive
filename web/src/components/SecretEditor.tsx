@@ -17,30 +17,18 @@ export function SecretEditor({
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
-  const [files, setFiles] = useState<SecretFile[]>(initial?.files ?? []);
   const [fields, setFields] = useState<SecretField[]>(initial?.fields ?? []);
+  const [files, setFiles] = useState<SecretFile[]>(initial?.files ?? []);
   const [projectId, setProjectId] = useState(
     initial ? initial.projectId ?? "" : defaultProjectId ?? ""
   );
+  const [tab, setTab] = useState<"variables" | "secrets">("variables");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const isEdit = !!initial;
 
-  function updateFile(index: number, patch: Partial<SecretFile>) {
-    setFiles((prev) =>
-      prev.map((f, i) => (i === index ? { ...f, ...patch } : f))
-    );
-  }
-
-  function addFile() {
-    setFiles((prev) => [...prev, { filename: "", content: "" }]);
-  }
-
-  function removeFile(index: number) {
-    setFiles((prev) => prev.filter((_, i) => i !== index));
-  }
-
+  // --- variables (fields) ---
   function updateField(index: number, key: string, value: string) {
     setFields((prev) =>
       prev.map((f, i) => (i === index ? { key, value } : f))
@@ -53,6 +41,21 @@ export function SecretEditor({
 
   function removeField(index: number) {
     setFields((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  // --- secrets (files) ---
+  function updateFile(index: number, patch: Partial<SecretFile>) {
+    setFiles((prev) =>
+      prev.map((f, i) => (i === index ? { ...f, ...patch } : f))
+    );
+  }
+
+  function addFile() {
+    setFiles((prev) => [...prev, { filename: "", content: "" }]);
+  }
+
+  function removeFile(index: number) {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
   }
 
   async function submit(e: React.FormEvent) {
@@ -108,49 +111,6 @@ export function SecretEditor({
             />
           </label>
 
-          <div className="files-editor">
-            <div className="field-label-row">
-              <span>Files</span>
-              <span className="muted small">
-                env files, certs, keys, passwords, …
-              </span>
-            </div>
-            {files.map((f, i) => (
-              <div className="file-item" key={i}>
-                <div className="file-item-head">
-                  <input
-                    className="file-name"
-                    placeholder="Filename (e.g. FE.env)"
-                    value={f.filename}
-                    onChange={(e) => updateFile(i, { filename: e.target.value })}
-                  />
-                  <button
-                    type="button"
-                    className="ghost remove-field"
-                    title="Remove file"
-                    onClick={() => removeFile(i)}
-                  >
-                    ✕
-                  </button>
-                </div>
-                <textarea
-                  className="value-input"
-                  placeholder="File content"
-                  rows={5}
-                  value={f.content}
-                  onChange={(e) => updateFile(i, { content: e.target.value })}
-                />
-                <span className="muted small line-hint">
-                  {f.content.split("\n").length} line
-                  {f.content.split("\n").length === 1 ? "" : "s"}
-                </span>
-              </div>
-            ))}
-            <button type="button" className="ghost add-field" onClick={addFile}>
-              + Add file
-            </button>
-          </div>
-
           <label>
             Group
             <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
@@ -163,36 +123,95 @@ export function SecretEditor({
             </select>
           </label>
 
-          <div className="fields-editor">
-            <span className="field-label">
-              Additional info <span className="muted small">(domain, IP, port, …)</span>
-            </span>
-            {fields.map((f, i) => (
-              <div className="field-row" key={i}>
-                <input
-                  placeholder="Key (e.g. domain)"
-                  value={f.key}
-                  onChange={(e) => updateField(i, e.target.value, f.value)}
-                />
-                <input
-                  placeholder="Value"
-                  value={f.value}
-                  onChange={(e) => updateField(i, f.key, e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="ghost remove-field"
-                  title="Remove field"
-                  onClick={() => removeField(i)}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-            <button type="button" className="ghost add-field" onClick={addField}>
-              + Add field
+          <div className="tabs">
+            <button
+              type="button"
+              className={`tab${tab === "variables" ? " active" : ""}`}
+              onClick={() => setTab("variables")}
+            >
+              Variables{fields.length > 0 ? ` (${fields.length})` : ""}
+            </button>
+            <button
+              type="button"
+              className={`tab${tab === "secrets" ? " active" : ""}`}
+              onClick={() => setTab("secrets")}
+            >
+              Secrets{files.length > 0 ? ` (${files.length})` : ""}
             </button>
           </div>
+
+          {tab === "variables" ? (
+            <div className="fields-editor">
+              <span className="muted small">
+                Non-secret values — domain, IP, port, username, …
+              </span>
+              {fields.map((f, i) => (
+                <div className="field-row" key={i}>
+                  <input
+                    placeholder="Key (e.g. domain)"
+                    value={f.key}
+                    onChange={(e) => updateField(i, e.target.value, f.value)}
+                  />
+                  <input
+                    placeholder="Value"
+                    value={f.value}
+                    onChange={(e) => updateField(i, f.key, e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="ghost remove-field"
+                    title="Remove variable"
+                    onClick={() => removeField(i)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+              <button type="button" className="ghost add-field" onClick={addField}>
+                + Add variable
+              </button>
+            </div>
+          ) : (
+            <div className="files-editor">
+              <span className="muted small">
+                Secret values — env files, certs, keys, passwords, …
+              </span>
+              {files.map((f, i) => (
+                <div className="file-item" key={i}>
+                  <div className="file-item-head">
+                    <input
+                      className="file-name"
+                      placeholder="Name (e.g. FE.env)"
+                      value={f.filename}
+                      onChange={(e) => updateFile(i, { filename: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="ghost remove-field"
+                      title="Remove secret"
+                      onClick={() => removeFile(i)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <textarea
+                    className="value-input"
+                    placeholder="Secret value"
+                    rows={5}
+                    value={f.content}
+                    onChange={(e) => updateFile(i, { content: e.target.value })}
+                  />
+                  <span className="muted small line-hint">
+                    {f.content.split("\n").length} line
+                    {f.content.split("\n").length === 1 ? "" : "s"}
+                  </span>
+                </div>
+              ))}
+              <button type="button" className="ghost add-field" onClick={addFile}>
+                + Add secret
+              </button>
+            </div>
+          )}
 
           <label>
             Note <span className="muted small">(optional)</span>
