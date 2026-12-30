@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { api } from "../api";
-import { SecretList } from "./SecretList";
+import { EntryList } from "./EntryList";
 import { SyncPanel } from "./SyncPanel";
 
-type Tab = "secrets" | "sync";
+type Tab = "entries" | "sync";
 
 export function Dashboard({ onLocked }: { onLocked: () => void }) {
-  const [tab, setTab] = useState<Tab>("secrets");
+  const [tab, setTab] = useState<Tab>("entries");
 
   async function lock() {
     await api.lock();
@@ -22,8 +22,8 @@ export function Dashboard({ onLocked }: { onLocked: () => void }) {
         </div>
         <nav>
           <button
-            className={tab === "secrets" ? "active" : ""}
-            onClick={() => setTab("secrets")}
+            className={tab === "entries" ? "active" : ""}
+            onClick={() => setTab("entries")}
           >
             Entries
           </button>
@@ -38,9 +38,7 @@ export function Dashboard({ onLocked }: { onLocked: () => void }) {
           Lock
         </button>
       </header>
-      <main>
-        {tab === "secrets" ? <SecretList /> : <SyncPanel />}
-      </main>
+      <main>{tab === "entries" ? <EntryList /> : <SyncPanel />}</main>
     </div>
   );
 }

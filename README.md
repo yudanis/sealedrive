@@ -89,10 +89,10 @@ The server serves the built web app on http://localhost:4123.
 
 - **Unlock** → passphrase → scrypt (N=32768, r=8, p=1) → 32-byte key, verified
   against a known-value blob in the vault file.
-- **Store** → each entry's `{ name, note, files[], fields[] }` (secrets and
-  variables) is encrypted with AES-256-GCM (random IV per entry) and written to
-  `vault.json` atomically (mode `0600`). Entries reference a group by id; groups
-  form a hierarchy via `parentId`, and group names are grouping labels only.
+- **Store** → each entry's `{ name, note, secrets[], variables[] }` is encrypted
+  with AES-256-GCM (random IV per entry) and written to `vault.json` atomically
+  (mode `0600`). Entries reference a group by id; groups form a hierarchy via
+  `parentId`, and group names are grouping labels only.
 - **Sync** → the entire encrypted vault file is uploaded to Drive using
   `appProperties` to identify it. Pull downloads it back and overwrites the
   local vault after verifying the passphrase.
@@ -115,7 +115,7 @@ sealedrive/
     └── src/
         ├── App.tsx
         ├── api.ts
-        └── components/   # UnlockScreen, Dashboard, SecretList, SecretEditor, SyncPanel
+        └── components/   # UnlockScreen, Dashboard, EntryList, EntryEditor, SyncPanel
 ```
 
 ## Security notes

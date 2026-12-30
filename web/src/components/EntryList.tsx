@@ -1,17 +1,17 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import type { Project, Secret, SecretSummary } from "../types";
-import { SecretEditor } from "./SecretEditor";
+import type { Entry, EntrySummary, Project } from "../types";
+import { EntryEditor } from "./EntryEditor";
 
 type Filter = "all" | "unassigned" | string;
 
-export function SecretList() {
+export function EntryList() {
   const [projects, setProjects] = useState<Project[]>([]);
-  const [secrets, setSecrets] = useState<SecretSummary[]>([]);
-  const [revealed, setRevealed] = useState<Record<string, Secret>>({});
+  const [entries, setEntries] = useState<EntrySummary[]>([]);
+  const [revealed, setRevealed] = useState<Record<string, Entry>>({});
   const [filter, setFilter] = useState<Filter>("all");
   const [editorOpen, setEditorOpen] = useState(false);
-  const [editing, setEditing] = useState<Secret | null>(null);
+  const [editing, setEditing] = useState<Entry | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [createState, setCreateState] = useState<{
@@ -23,9 +23,9 @@ export function SecretList() {
 
   const load = useCallback(async () => {
     try {
-      const [p, s] = await Promise.all([api.listProjects(), api.listSecrets()]);
+      const [p, e] = await Promise.all([api.listProjects(), api.listEntries()]);
       setProjects(p.projects);
-      setSecrets(s.secrets);
+      setEntries(e.entries);
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -59,9 +59,9 @@ export function SecretList() {
   }
 
   const countFor = (projectId: string | null) =>
-    secrets.filter((s) => s.projectId === projectId).length;
+    entries.filter((e) => e.projectId === projectId).length;
 
-  // --- secret actions ---
+  // --- entry actions ---
   async function toggleReveal(id: string) {
     if (revealed[id]) {
       setRevealed((prev) => {
@@ -71,8 +71,8 @@ export function SecretList() {
       });
       return;
     }
-    const { secret } = await api.getSecret(id);
-    setRevealed((prev) => ({ ...prev, [id]: secret }));
+    const { entry } = await api.getEntry(id);
+    setRevealed((prev) => ({ ...prev, [id]: entry }));
   }
 
   async function copyValue(value: string) {
@@ -96,9 +96,9 @@ export function SecretList() {
     return count > 1 ? `${base}-${index + 1}.txt` : `${base}.txt`;
   }
 
-  async function removeSecret(id: string) {
+  async function removeEntry(id: string) {
     if (!confirm("Delete this entry permanently?")) return;
-    await api.deleteSecret(id);
+    await api.deleteEntry(id);
     setRevealed((prev) => {
       const next = { ...prev };
       delete next[id];
@@ -113,8 +113,8 @@ export function SecretList() {
   }
 
   async function openEdit(id: string) {
-    const { secret } = await api.getSecret(id);
-    setEditing(secret);
+    const { entry } = await api.getEntry(id);
+    setEditing(entry);
     setEditorOpen(true);
   }
 
@@ -162,9 +162,9 @@ export function SecretList() {
   // --- derived ---
   const filtered =
     filter === "all"
-      ? secrets
-      : secrets.filter((s) =>
-          filter === "unassigned" ? s.projectId === null : s.projectId === filter
+      ? entries
+      : entries.filter((e) =>
+          filter === "unassigned" ? e.projectId === null : e.projectId === filter
         );
 
   const heading =
@@ -184,7 +184,7 @@ export function SecretList() {
     .sort((a, b) => a.label.localeCompare(b.label));
 
   // --- render helpers ---
-  function renderList(list: SecretSummary[]) {
+  function renderList(list: EntrySummary[]) {
     return (
       <ul className="secret-list">
         {list.map((s) => {
@@ -194,14 +194,14 @@ export function SecretList() {
               <div className="row-top">
                 <div className="secret-info">
                   <span className="name">{s.name}</span>
-                  {s.filenames.filter(Boolean).map((fn) => (
-                    <span key={fn} className="file-badge">
-                      📄 {fn}
+                  {s.secretNames.filter(Boolean).map((name) => (
+                    <span key={name} className="file-badge">
+                      📄 {name}
                     </span>
                   ))}
-                  {s.fields.length > 0 && (
+                  {s.variables.length > 0 && (
                     <span className="muted small fields-preview">
-                      {s.fields.map((f) => `${f.key}: ${f.value}`).join(" · ")}
+                      {s.variables.map((v) => `${v.key}: ${v.value}`).join(" · ")}
                     </span>
                   )}
                   <span className="muted small">
@@ -221,36 +221,36 @@ export function SecretList() {
                   <button className="ghost" onClick={() => openEdit(s.id)}>
                     Edit
                   </button>
-                  <button className="ghost danger" onClick={() => removeSecret(s.id)}>
+                  <button className="ghost danger" onClick={() => removeEntry(s.id)}>
                     Delete
                   </button>
                 </div>
               </div>
               {r && (
                 <div className="reveal-block">
-                  {r.files.length === 0 ? (
-                    <p className="muted small">No files in this entry.</p>
+                  {r.secrets.length === 0 ? (
+                    <p className="muted small">No secrets in this entry.</p>
                   ) : (
-                    r.files.map((f, i) => (
+                    r.secrets.map((sec, i) => (
                       <div className="file-reveal" key={i}>
-                        {f.filename && (
-                          <div className="file-reveal-name">📄 {f.filename}</div>
+                        {sec.name && (
+                          <div className="file-reveal-name">📄 {sec.name}</div>
                         )}
-                        <pre className="value-block">{f.content}</pre>
+                        <pre className="value-block">{sec.value}</pre>
                         <div className="reveal-actions">
                           <button
                             className="ghost"
                             onClick={() =>
                               downloadFile(
-                                f.filename ||
-                                  fallbackFilename(s.name, i, r.files.length),
-                                f.content
+                                sec.name ||
+                                  fallbackFilename(s.name, i, r.secrets.length),
+                                sec.value
                               )
                             }
                           >
                             Download
                           </button>
-                          <button className="ghost" onClick={() => copyValue(f.content)}>
+                          <button className="ghost" onClick={() => copyValue(sec.value)}>
                             Copy
                           </button>
                         </div>
@@ -365,7 +365,7 @@ export function SecretList() {
             onClick={() => setFilter("all")}
           >
             <span>All entries</span>
-            <span className="count">{secrets.length}</span>
+            <span className="count">{entries.length}</span>
           </li>
           <li
             className={filter === "unassigned" ? "active" : ""}
@@ -423,7 +423,7 @@ export function SecretList() {
         ) : filter === "all" ? (
           <>
             {projects.map((p) => {
-              const list = filtered.filter((s) => s.projectId === p.id);
+              const list = filtered.filter((e) => e.projectId === p.id);
               return list.length ? (
                 <div key={p.id} className="group">
                   <h3 className="group-title">{projectPath(p.id)}</h3>
@@ -432,7 +432,7 @@ export function SecretList() {
               ) : null;
             })}
             {(() => {
-              const unassigned = filtered.filter((s) => s.projectId === null);
+              const unassigned = filtered.filter((e) => e.projectId === null);
               return unassigned.length ? (
                 <div className="group">
                   <h3 className="group-title">Unassigned</h3>
@@ -447,7 +447,7 @@ export function SecretList() {
       </section>
 
       {editorOpen && (
-        <SecretEditor
+        <EntryEditor
           initial={editing}
           projectOptions={projectOptions}
           defaultProjectId={defaultProjectId}

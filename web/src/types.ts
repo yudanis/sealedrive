@@ -6,32 +6,32 @@ export interface Project {
   updatedAt: string;
 }
 
-export interface SecretField {
+export interface Variable {
   key: string;
   value: string;
 }
 
-export interface SecretFile {
-  filename: string;
-  content: string;
+export interface Secret {
+  name: string;
+  value: string;
 }
 
-export interface SecretSummary {
+export interface EntrySummary {
   id: string;
   name: string;
   projectId: string | null;
-  filenames: string[];
-  fields: SecretField[];
+  secretNames: string[];
+  variables: Variable[];
   createdAt: string;
   updatedAt: string;
 }
 
-export interface Secret {
+export interface Entry {
   id: string;
   name: string;
   projectId: string | null;
-  files: SecretFile[];
-  fields: SecretField[];
+  secrets: Secret[];
+  variables: Variable[];
   note: string;
   createdAt: string;
   updatedAt: string;

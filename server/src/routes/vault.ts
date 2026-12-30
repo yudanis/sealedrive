@@ -1,5 +1,5 @@
 import { Router } from "express";
-import type { SecretField, SecretFile } from "../store.js";
+import type { Secret, Variable } from "../store.js";
 
 const router = Router();
 
@@ -9,26 +9,26 @@ function parseProjectId(value: unknown): string | null | undefined {
   return undefined;
 }
 
-function parseFields(value: unknown): SecretField[] | undefined {
+function parseVariables(value: unknown): Variable[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) return [];
   return value
-    .filter((f): f is Record<string, unknown> => !!f && typeof f === "object")
-    .map((f) => ({
-      key: typeof f.key === "string" ? f.key : "",
-      value: typeof f.value === "string" ? f.value : "",
+    .filter((v): v is Record<string, unknown> => !!v && typeof v === "object")
+    .map((v) => ({
+      key: typeof v.key === "string" ? v.key : "",
+      value: typeof v.value === "string" ? v.value : "",
     }))
-    .filter((f) => f.key !== "");
+    .filter((v) => v.key !== "");
 }
 
-function parseFiles(value: unknown): SecretFile[] | undefined {
+function parseSecrets(value: unknown): Secret[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) return [];
   return value
-    .filter((f): f is Record<string, unknown> => !!f && typeof f === "object")
-    .map((f) => ({
-      filename: typeof f.filename === "string" ? f.filename : "",
-      content: typeof f.content === "string" ? f.content : "",
+    .filter((s): s is Record<string, unknown> => !!s && typeof s === "object")
+    .map((s) => ({
+      name: typeof s.name === "string" ? s.name : "",
+      value: typeof s.value === "string" ? s.value : "",
     }));
 }
 
@@ -82,63 +82,63 @@ router.delete("/projects/:id", (req, res) => {
   res.json({ deleted: true });
 });
 
-// ---- Secrets ----
+// ---- Entries ----
 
-router.get("/secrets", (_req, res) => {
-  res.json({ secrets: res.locals.vault.list() });
+router.get("/entries", (_req, res) => {
+  res.json({ entries: res.locals.vault.listEntries() });
 });
 
-router.post("/secrets", (req, res) => {
-  const { name, note, files, fields, projectId } = req.body ?? {};
+router.post("/entries", (req, res) => {
+  const { name, note, secrets, variables, projectId } = req.body ?? {};
   if (typeof name !== "string" || name.trim() === "") {
     res.status(400).json({ error: "name is required" });
     return;
   }
   try {
-    const secret = res.locals.vault.add({
+    const entry = res.locals.vault.addEntry({
       name,
       note: typeof note === "string" ? note : "",
-      files: parseFiles(files) ?? [],
-      fields: parseFields(fields) ?? [],
+      secrets: parseSecrets(secrets) ?? [],
+      variables: parseVariables(variables) ?? [],
       projectId: parseProjectId(projectId) ?? null,
     });
-    res.status(201).json({ secret });
+    res.status(201).json({ entry });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
   }
 });
 
-router.get("/secrets/:id", (req, res) => {
-  const secret = res.locals.vault.get(req.params.id);
-  if (!secret) {
+router.get("/entries/:id", (req, res) => {
+  const entry = res.locals.vault.getEntry(req.params.id);
+  if (!entry) {
     res.status(404).json({ error: "not found" });
     return;
   }
-  res.json({ secret });
+  res.json({ entry });
 });
 
-router.put("/secrets/:id", (req, res) => {
-  const { name, note, files, fields, projectId } = req.body ?? {};
+router.put("/entries/:id", (req, res) => {
+  const { name, note, secrets, variables, projectId } = req.body ?? {};
   try {
-    const secret = res.locals.vault.update(req.params.id, {
+    const entry = res.locals.vault.updateEntry(req.params.id, {
       name: typeof name === "string" ? name : undefined,
       note: typeof note === "string" ? note : undefined,
-      files: parseFiles(files),
-      fields: parseFields(fields),
+      secrets: parseSecrets(secrets),
+      variables: parseVariables(variables),
       projectId: parseProjectId(projectId),
     });
-    if (!secret) {
+    if (!entry) {
       res.status(404).json({ error: "not found" });
       return;
     }
-    res.json({ secret });
+    res.json({ entry });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
   }
 });
 
-router.delete("/secrets/:id", (req, res) => {
-  const ok = res.locals.vault.remove(req.params.id);
+router.delete("/entries/:id", (req, res) => {
+  const ok = res.locals.vault.removeEntry(req.params.id);
   if (!ok) {
     res.status(404).json({ error: "not found" });
     return;

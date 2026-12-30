@@ -1,11 +1,11 @@
 import type {
+  Entry,
+  EntrySummary,
   Project,
   Secret,
-  SecretField,
-  SecretFile,
-  SecretSummary,
   Status,
   SyncStatus,
+  Variable,
 } from "./types";
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -50,35 +50,35 @@ export const api = {
   deleteProject: (id: string) =>
     request<{ deleted: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
 
-  listSecrets: () => request<{ secrets: SecretSummary[] }>("/api/secrets"),
-  getSecret: (id: string) => request<{ secret: Secret }>(`/api/secrets/${id}`),
-  createSecret: (input: {
+  listEntries: () => request<{ entries: EntrySummary[] }>("/api/entries"),
+  getEntry: (id: string) => request<{ entry: Entry }>(`/api/entries/${id}`),
+  createEntry: (input: {
     name: string;
     note?: string;
-    files?: SecretFile[];
-    fields?: SecretField[];
+    secrets?: Secret[];
+    variables?: Variable[];
     projectId?: string | null;
   }) =>
-    request<{ secret: Secret }>("/api/secrets", {
+    request<{ entry: Entry }>("/api/entries", {
       method: "POST",
       body: JSON.stringify(input),
     }),
-  updateSecret: (
+  updateEntry: (
     id: string,
     input: Partial<{
       name: string;
       note: string;
-      files: SecretFile[];
-      fields: SecretField[];
+      secrets: Secret[];
+      variables: Variable[];
       projectId: string | null;
     }>
   ) =>
-    request<{ secret: Secret }>(`/api/secrets/${id}`, {
+    request<{ entry: Entry }>(`/api/entries/${id}`, {
       method: "PUT",
       body: JSON.stringify(input),
     }),
-  deleteSecret: (id: string) =>
-    request<{ deleted: boolean }>(`/api/secrets/${id}`, { method: "DELETE" }),
+  deleteEntry: (id: string) =>
+    request<{ deleted: boolean }>(`/api/entries/${id}`, { method: "DELETE" }),
 
   syncStatus: () => request<SyncStatus>("/api/sync/status"),
   authUrl: () => request<{ url: string }>("/api/sync/auth-url"),

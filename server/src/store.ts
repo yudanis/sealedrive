@@ -29,7 +29,7 @@ interface ProjectEntry {
   updatedAt: string;
 }
 
-interface SecretEntry {
+interface EntryRecord {
   id: string;
   createdAt: string;
   updatedAt: string;
@@ -42,24 +42,26 @@ interface VaultFile {
   kdf: KdfParams;
   verify: EncryptedBlob;
   projects: ProjectEntry[];
-  secrets: SecretEntry[];
+  entries: EntryRecord[];
 }
 
-export interface SecretFile {
-  filename: string;
-  content: string;
-}
-
-interface SecretData {
+// A single named secret value (an env file, certificate, key, password, …).
+export interface Secret {
   name: string;
-  note: string;
-  files: SecretFile[];
-  fields: SecretField[];
+  value: string;
 }
 
-export interface SecretField {
+// A non-secret variable (domain, IP, port, username, …).
+export interface Variable {
   key: string;
   value: string;
+}
+
+interface EntryData {
+  name: string;
+  note: string;
+  secrets: Secret[];
+  variables: Variable[];
 }
 
 export interface Project {
@@ -70,58 +72,65 @@ export interface Project {
   updatedAt: string;
 }
 
-export interface SecretSummary {
+export interface EntrySummary {
   id: string;
   name: string;
   projectId: string | null;
-  filenames: string[];
-  fields: SecretField[];
+  secretNames: string[];
+  variables: Variable[];
   createdAt: string;
   updatedAt: string;
 }
 
-export interface Secret {
+export interface Entry {
   id: string;
   name: string;
   projectId: string | null;
-  files: SecretFile[];
-  fields: SecretField[];
+  secrets: Secret[];
+  variables: Variable[];
   note: string;
   createdAt: string;
   updatedAt: string;
 }
 
-// Tolerantly upgrade vault files from older versions that lack `projects`,
-// `projectId`, and `parentId` fields.
+// Tolerantly upgrade vault files from older versions.
 function normalize(file: VaultFile): VaultFile {
   if (!Array.isArray(file.projects)) file.projects = [];
   for (const project of file.projects) {
     if (typeof project.parentId !== "string") project.parentId = null;
   }
-  for (const entry of file.secrets) {
+  // Older vault files stored entries under the `secrets` key.
+  const raw = file as unknown as {
+    entries?: EntryRecord[];
+    secrets?: EntryRecord[];
+  };
+  if (!Array.isArray(raw.entries)) {
+    file.entries = Array.isArray(raw.secrets) ? raw.secrets : [];
+  }
+  for (const entry of file.entries) {
     if (typeof entry.projectId !== "string") entry.projectId = null;
   }
   return file;
 }
 
-function normalizeFields(fields: unknown): SecretField[] {
-  if (!Array.isArray(fields)) return [];
-  return fields
-    .filter((f): f is Record<string, unknown> => !!f && typeof f === "object")
-    .map((f) => ({
-      key: typeof f.key === "string" ? f.key : "",
-      value: typeof f.value === "string" ? f.value : "",
+function normalizeVariables(value: unknown): Variable[] {
+  const items = Array.isArray(value) ? value : [];
+  return items
+    .filter((v): v is Record<string, unknown> => !!v && typeof v === "object")
+    .map((v) => ({
+      key: typeof v.key === "string" ? v.key : "",
+      value: typeof v.value === "string" ? v.value : "",
     }))
-    .filter((f) => f.key !== "");
+    .filter((v) => v.key !== "");
 }
 
-function normalizeFiles(files: unknown): SecretFile[] {
-  if (!Array.isArray(files)) return [];
-  return files
-    .filter((f): f is Record<string, unknown> => !!f && typeof f === "object")
-    .map((f) => ({
-      filename: typeof f.filename === "string" ? f.filename : "",
-      content: typeof f.content === "string" ? f.content : "",
+function normalizeSecrets(value: unknown): Secret[] {
+  const items = Array.isArray(value) ? value : [];
+  return items
+    .filter((s): s is Record<string, unknown> => !!s && typeof s === "object")
+    .map((s) => ({
+      name: typeof s.name === "string" ? s.name : "",
+      value: typeof s.value === "string" ? s.value : "",
     }));
 }
 
@@ -146,11 +155,11 @@ export class Vault {
       const salt = newSalt();
       const key = await deriveKey(passphrase, salt, KDF);
       const file: VaultFile = {
-        version: 5,
+        version: 6,
         kdf: { ...KDF, salt: salt.toString("base64") },
         verify: encrypt(key, VERIFY_TEXT),
         projects: [],
-        secrets: [],
+        entries: [],
       };
       const vault = new Vault(key, file);
       vault.persist();
@@ -238,128 +247,130 @@ export class Vault {
       if (child.parentId === id) child.parentId = project.parentId;
     }
     this.file.projects.splice(idx, 1);
-    for (const entry of this.file.secrets) {
+    for (const entry of this.file.entries) {
       if (entry.projectId === id) entry.projectId = null;
     }
     this.persist();
     return true;
   }
 
-  // ---- Secrets ----
+  // ---- Entries ----
 
-  list(): SecretSummary[] {
-    return this.file.secrets.map((entry) => {
-      const data = this.readData(entry);
+  listEntries(): EntrySummary[] {
+    return this.file.entries.map((record) => {
+      const data = this.readData(record);
       return {
-        id: entry.id,
+        id: record.id,
         name: data.name,
-        projectId: entry.projectId,
-        filenames: data.files.map((f) => f.filename),
-        fields: data.fields,
-        createdAt: entry.createdAt,
-        updatedAt: entry.updatedAt,
+        projectId: record.projectId,
+        secretNames: data.secrets.map((s) => s.name),
+        variables: data.variables,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
       };
     });
   }
 
-  get(id: string): Secret | undefined {
-    const entry = this.file.secrets.find((s) => s.id === id);
-    if (!entry) return undefined;
-    const data = this.readData(entry);
+  getEntry(id: string): Entry | undefined {
+    const record = this.file.entries.find((e) => e.id === id);
+    if (!record) return undefined;
+    const data = this.readData(record);
     return {
-      id: entry.id,
+      id: record.id,
       name: data.name,
-      files: data.files,
-      fields: data.fields,
+      projectId: record.projectId,
+      secrets: data.secrets,
+      variables: data.variables,
       note: data.note,
-      projectId: entry.projectId,
-      createdAt: entry.createdAt,
-      updatedAt: entry.updatedAt,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
     };
   }
 
-  add(input: {
+  addEntry(input: {
     name: string;
     note: string;
-    files: SecretFile[];
-    fields: SecretField[];
+    secrets: Secret[];
+    variables: Variable[];
     projectId: string | null;
-  }): Secret {
+  }): Entry {
     this.assertProject(input.projectId);
-    const data: SecretData = {
+    const data: EntryData = {
       name: input.name,
       note: input.note,
-      files: normalizeFiles(input.files),
-      fields: normalizeFields(input.fields),
+      secrets: normalizeSecrets(input.secrets),
+      variables: normalizeVariables(input.variables),
     };
     const now = new Date().toISOString();
-    const entry: SecretEntry = {
+    const record: EntryRecord = {
       id: randomUUID(),
       createdAt: now,
       updatedAt: now,
       projectId: input.projectId,
       blob: encrypt(this.key, JSON.stringify(data)),
     };
-    this.file.secrets.push(entry);
+    this.file.entries.push(record);
     this.persist();
     return {
-      id: entry.id,
+      id: record.id,
       name: data.name,
-      files: data.files,
-      fields: data.fields,
+      projectId: record.projectId,
+      secrets: data.secrets,
+      variables: data.variables,
       note: data.note,
-      projectId: entry.projectId,
       createdAt: now,
       updatedAt: now,
     };
   }
 
-  update(
+  updateEntry(
     id: string,
     patch: {
       name?: string;
       note?: string;
-      files?: SecretFile[];
-      fields?: SecretField[];
+      secrets?: Secret[];
+      variables?: Variable[];
       projectId?: string | null;
     }
-  ): Secret | undefined {
-    const entry = this.file.secrets.find((s) => s.id === id);
-    if (!entry) return undefined;
-    const current = this.readData(entry);
-    const next: SecretData = {
+  ): Entry | undefined {
+    const record = this.file.entries.find((e) => e.id === id);
+    if (!record) return undefined;
+    const current = this.readData(record);
+    const next: EntryData = {
       name: patch.name ?? current.name,
       note: patch.note ?? current.note,
-      files:
-        patch.files !== undefined ? normalizeFiles(patch.files) : current.files,
-      fields:
-        patch.fields !== undefined
-          ? normalizeFields(patch.fields)
-          : current.fields,
+      secrets:
+        patch.secrets !== undefined
+          ? normalizeSecrets(patch.secrets)
+          : current.secrets,
+      variables:
+        patch.variables !== undefined
+          ? normalizeVariables(patch.variables)
+          : current.variables,
     };
     const nextProjectId =
-      patch.projectId !== undefined ? patch.projectId : entry.projectId;
+      patch.projectId !== undefined ? patch.projectId : record.projectId;
     this.assertProject(nextProjectId);
-    entry.blob = encrypt(this.key, JSON.stringify(next));
-    entry.projectId = nextProjectId;
-    entry.updatedAt = new Date().toISOString();
+    record.blob = encrypt(this.key, JSON.stringify(next));
+    record.projectId = nextProjectId;
+    record.updatedAt = new Date().toISOString();
     this.persist();
     return {
       id,
       name: next.name,
-      files: next.files,
-      fields: next.fields,
-      note: next.note,
       projectId: nextProjectId,
-      createdAt: entry.createdAt,
-      updatedAt: entry.updatedAt,
+      secrets: next.secrets,
+      variables: next.variables,
+      note: next.note,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
     };
   }
 
-  remove(id: string): boolean {
-    const idx = this.file.secrets.findIndex((s) => s.id === id);
+  removeEntry(id: string): boolean {
+    const idx = this.file.entries.findIndex((e) => e.id === id);
     if (idx === -1) return false;
-    this.file.secrets.splice(idx, 1);
+    this.file.entries.splice(idx, 1);
     this.persist();
     return true;
   }
@@ -370,29 +381,36 @@ export class Vault {
 
   // ---- Internals ----
 
-  private readData(entry: SecretEntry): SecretData {
-    const raw = JSON.parse(decrypt(this.key, entry.blob)) as Record<
+  private readData(record: EntryRecord): EntryData {
+    const raw = JSON.parse(decrypt(this.key, record.blob)) as Record<
       string,
       unknown
     >;
     const name = typeof raw.name === "string" ? raw.name : "";
     const note = typeof raw.note === "string" ? raw.note : "";
-    const fields = normalizeFields(raw.fields);
 
-    let files: SecretFile[];
-    if (Array.isArray(raw.files)) {
-      files = normalizeFiles(raw.files);
+    let secrets: Secret[];
+    if (Array.isArray(raw.secrets)) {
+      secrets = normalizeSecrets(raw.secrets);
+    } else if (Array.isArray(raw.files)) {
+      // Old shape: files = [{ filename, content }].
+      secrets = (raw.files as Record<string, unknown>[])
+        .filter((f) => !!f && typeof f === "object")
+        .map((f) => ({
+          name: typeof f.filename === "string" ? f.filename : "",
+          value: typeof f.content === "string" ? f.content : "",
+        }));
     } else {
       // Legacy shape: single { value, filename }.
       const value = typeof raw.value === "string" ? raw.value : "";
       const filename = typeof raw.filename === "string" ? raw.filename : "";
-      files =
-        value === ""
-          ? []
-          : [{ filename: filename || "value.txt", content: value }];
+      secrets =
+        value === "" ? [] : [{ name: filename || "value", value }];
     }
 
-    return { name, note, files, fields };
+    const variables = normalizeVariables(raw.variables ?? raw.fields);
+
+    return { name, note, secrets, variables };
   }
 
   private assertProject(projectId: string | null): void {
